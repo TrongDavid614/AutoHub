@@ -5,6 +5,7 @@ import { useCarDetail } from '@/features/customer/hooks/useCarDetail';
 import { CarStudioVisualizer } from '@/features/customer/components/detail/CarStudioVisualizer';
 import { CarConfiguratorPanel } from '@/features/customer/components/detail/CarConfiguratorPanel';
 import { CarDepositModal } from '@/features/customer/components/detail/CarDepositModal';
+import { TestDriveCanvasPage } from '@/features/customer/pages/portal-services/TestDriveCanvasPage';
 import { EXTERIOR_COLORS } from '@/features/customer/types/detail.types';
 import { CarEngineeringSpecs } from '@/features/customer/components/detail/CarEngineeringSpecs';
 import { carService } from '@/features/customer/services/car.service';
@@ -25,6 +26,8 @@ export const CarDetailPage: React.FC = () => {
     setActiveColor,
     isDepositOpen,
     setIsDepositOpen,
+    isTestDriveOpen,
+    setIsTestDriveOpen,
     currentTrimData,
   } = useCarDetail();
 
@@ -148,6 +151,7 @@ export const CarDetailPage: React.FC = () => {
             onSelectTrim={setActiveTrim}
             activeColor={activeColor}
             onSelectColor={setActiveColor}
+            onOpenTestDrive={() => setIsTestDriveOpen(true)}
             onOpenDeposit={() => {
               const targetId = car?.id || activeTrim || '1';
               const cName = encodeURIComponent(activeColorObj.name);
@@ -172,6 +176,14 @@ export const CarDetailPage: React.FC = () => {
         colorName={activeColorObj.name}
         depositAmount={depositAmount}
       />
+
+      {isTestDriveOpen && (
+        <TestDriveCanvasPage
+          key={car.id}
+          initialCar={car}
+          onClose={() => setIsTestDriveOpen(false)}
+        />
+      )}
     </div>
   );
 };

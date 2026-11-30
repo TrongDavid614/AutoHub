@@ -14,6 +14,7 @@ import type { MockCar } from '@/types/car.types';
 export interface TestDriveBookingModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialVariantId?: string;
   carModelName?: string;
   variantName?: string;
   onSubmitSuccess?: () => void;
@@ -22,6 +23,7 @@ export interface TestDriveBookingModalProps {
 export const TestDriveBookingModal: React.FC<TestDriveBookingModalProps> = ({
   isOpen,
   onClose,
+  initialVariantId,
   carModelName = 'AutoHub GT-e',
   variantName = 'AutoHub GT-e Grand Touring',
   onSubmitSuccess,
@@ -30,7 +32,7 @@ export const TestDriveBookingModal: React.FC<TestDriveBookingModalProps> = ({
   const { user } = useAuthStore();
 
   const [cars, setCars] = useState<MockCar[]>([]);
-  const [selectedCarId, setSelectedCarId] = useState<string>('1');
+  const [selectedCarId, setSelectedCarId] = useState<string>(initialVariantId ?? '1');
 
   const initialBooking = useMemo(() => getFirstValidBookingDateAndSlot(), []);
 
@@ -56,8 +58,13 @@ export const TestDriveBookingModal: React.FC<TestDriveBookingModalProps> = ({
     carService
       .getAllCars()
       .then((list) => {
-        if (isMounted && list && list.length > 0) {
+        if (isMounted) {
           setCars(list);
+          if (list.length === 0) {
+            setErrorMessage('Hiện chưa có phiên bản xe để đăng ký lái thử.');
+          } else if (initialVariantId && !list.some((car) => String(car.id) === initialVariantId)) {
+            setErrorMessage('Phiên bản xe đã chọn hiện chưa có trong danh sách lái thử.');
+          }
         }
       })
       .catch(() => {
@@ -68,16 +75,18 @@ export const TestDriveBookingModal: React.FC<TestDriveBookingModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [isOpen]);
+  }, [isOpen, initialVariantId]);
 
   const selectedCar = useMemo(() => {
-    return cars.find((c) => String(c.id) === String(selectedCarId)) || cars[0];
-  }, [cars, selectedCarId]);
+    return cars.find((car) => String(car.id) === selectedCarId) ?? (initialVariantId ? undefined : cars[0]);
+  }, [cars, initialVariantId, selectedCarId]);
+
+  const variantId = Number(selectedCar?.id);
+  const hasValidVariant = Number.isSafeInteger(variantId) && variantId > 0;
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !hasValidVariant) return;
     let isMounted = true;
-    const variantId = selectedCar ? Number(selectedCar.id) : undefined;
     engagementService.getBookedSlots(selectedDate, variantId, user?.id).then((slots) => {
       if (isMounted) {
         setBookedSlots(slots || []);
@@ -86,13 +95,16 @@ export const TestDriveBookingModal: React.FC<TestDriveBookingModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, selectedDate, selectedCar?.id, user?.id]);
-
-  if (!isOpen) return null;
+  }, [isOpen, hasValidVariant, selectedDate, variantId, user?.id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+
+    if (!selectedCar || !hasValidVariant) {
+      setErrorMessage('Vui lòng chọn phiên bản xe để đăng ký lái thử.');
+      return;
+    }
 
     if (!fullName.trim()) {
       setErrorMessage('Quý khách vui lòng nhập họ và tên.');
@@ -124,14 +136,14 @@ export const TestDriveBookingModal: React.FC<TestDriveBookingModalProps> = ({
 
     const res = await engagementService.bookTestDrive({
       customerId: user?.id || 5,
-      phienBanId: selectedCar ? Number(selectedCar.id) : 1,
+      phienBanId: variantId,
       showroomId: 2,
       hoTenKhach: fullName.trim(),
       soDienThoaiKhach: phoneNumber.replace(/\s/g, ''),
       diaDiemLaiThu: selectedLocation === 'SHOWROOM' ? 'Showroom AutoHub Flagship Thủ Đức' : 'Tại địa chỉ nhà riêng khách hàng',
       thoiGianHen: fullIso,
       camKetGplx: licenseAgreed,
-      ghiChu: `${note} - Đăng ký lái thử ${selectedCar?.name || carModelName} ngày ${selectedDate} khung giờ ${selectedSlot}`,
+      ghiChu: `${note} - Đăng ký lái thử ${selectedCar.name} ngày ${selectedDate} khung giờ ${selectedSlot}`,
     });
 
     if (!res.success) {
@@ -142,7 +154,11 @@ export const TestDriveBookingModal: React.FC<TestDriveBookingModalProps> = ({
 
     setIsSubmitting(false);
     setIsSuccess(true);
-    setTimeout(() => {
+  };
+
+  useEffect(() => {
+    if (!isOpen || !isSuccess) return;
+    const timeoutId = window.setTimeout(() => {
       setIsSuccess(false);
       onClose();
       if (onSubmitSuccess) {
@@ -151,7 +167,8 @@ export const TestDriveBookingModal: React.FC<TestDriveBookingModalProps> = ({
         navigate('/customer/test-drives');
       }
     }, 1500);
-  };
+    return () => window.clearTimeout(timeoutId);
+  }, [isOpen, isSuccess, navigate, onClose, onSubmitSuccess]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -193,11 +210,11 @@ export const TestDriveBookingModal: React.FC<TestDriveBookingModalProps> = ({
               </div>
 
               <h2 className="text-xl sm:text-2xl font-bold text-text-primary tracking-tight">
-                Đăng ký lái thử trải nghiệm {carModelName}
+                Đăng ký lái thử trải nghiệm {selectedCar?.name ?? variantName}
               </h2>
 
               <p className="text-xs text-text-muted leading-relaxed max-w-2xl">
-                Cảm nhận gia tốc thuần điện 3.2s, kiến trúc sạc siêu nhanh 800V và công nghệ lái tự hành LiDAR cùng chuyên viên AutoHub.
+                Chọn địa điểm và khung giờ trải nghiệm cùng chuyên viên AutoHub.
               </p>
             </div>
 
@@ -234,26 +251,35 @@ export const TestDriveBookingModal: React.FC<TestDriveBookingModalProps> = ({
               )}
 
               {/* SECTION 2: VEHICLE DEMO SELECTION CARD */}
-              <VehicleDemoCard
-                modelName={selectedCar?.name || carModelName}
-                variantName={selectedCar?.subtitle || selectedCar?.name || variantName}
-                year="MY 2026"
-                power={selectedCar?.power ? selectedCar.power.replace(/[^0-9]/g, '') : '680'}
-                acceleration={selectedCar?.acceleration ? selectedCar.acceleration.replace(/[^0-9.]/g, '') : '3.2'}
-                range={selectedCar?.range ? selectedCar.range.replace(/[^0-9]/g, '') : '680'}
-                imageUrl={selectedCar?.images?.[0]}
-                availableCars={cars.map((c) => ({
-                  id: c.id,
-                  name: c.name,
-                  subtitle: c.subtitle,
-                  power: c.power,
-                  acceleration: c.acceleration,
-                  range: c.range,
-                  image: c.images?.[0],
-                }))}
-                selectedCarId={selectedCarId}
-                onSelectCar={setSelectedCarId}
-              />
+              {!selectedCar && !errorMessage && (
+                <p role="status" className="text-sm text-text-muted">Đang tải thông tin xe…</p>
+              )}
+              {selectedCar && (
+                <VehicleDemoCard
+                  modelName={selectedCar.subtitle || carModelName}
+                  variantName={selectedCar.name}
+                  year="MY 2026"
+                  power={selectedCar.power ? selectedCar.power.replace(/[^0-9]/g, '') : '680'}
+                  acceleration={selectedCar.acceleration ? selectedCar.acceleration.replace(/[^0-9.]/g, '') : '3.2'}
+                  range={selectedCar.range ? selectedCar.range.replace(/[^0-9]/g, '') : '680'}
+                  imageUrl={selectedCar.images?.[0]}
+                  availableCars={cars.map((c) => ({
+                    id: c.id,
+                    name: c.name,
+                    subtitle: c.subtitle,
+                    power: c.power,
+                    acceleration: c.acceleration,
+                    range: c.range,
+                    image: c.images?.[0],
+                  }))}
+                  selectedCarId={selectedCar.id}
+                  onSelectCar={(id) => {
+                    setSelectedCarId(id);
+                    setBookedSlots([]);
+                    setErrorMessage(null);
+                  }}
+                />
+              )}
 
               {/* SECTION 3: TEST DRIVE LOCATION SELECTION */}
               <LocationSelector
@@ -264,7 +290,11 @@ export const TestDriveBookingModal: React.FC<TestDriveBookingModalProps> = ({
               {/* SECTION 4: DATE & TIME SELECTION */}
               <DateTimeSelector
                 selectedDate={selectedDate}
-                onSelectDate={setSelectedDate}
+                onSelectDate={(date) => {
+                  if (date === selectedDate) return;
+                  setSelectedDate(date);
+                  setBookedSlots([]);
+                }}
                 selectedSlot={selectedSlot}
                 onSelectSlot={setSelectedSlot}
                 bookedSlots={bookedSlots}
@@ -300,7 +330,7 @@ export const TestDriveBookingModal: React.FC<TestDriveBookingModalProps> = ({
 
                   <button
                     type="submit"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || !hasValidVariant}
                     className="flex-1 sm:flex-none py-3 px-6 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <Check className="w-4 h-4" />

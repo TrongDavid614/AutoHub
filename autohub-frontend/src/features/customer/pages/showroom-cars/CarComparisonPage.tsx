@@ -34,7 +34,6 @@ export const CarComparisonPage: React.FC = () => {
   const [depositModalOpen, setDepositModalOpen] = useState<boolean>(false);
   const [selectedDepositTrim, setSelectedDepositTrim] = useState<VehicleComparisonTrim | null>(null);
 
-  const [testDriveModalOpen, setTestDriveModalOpen] = useState<boolean>(false);
   const [selectedTestDriveTrim, setSelectedTestDriveTrim] = useState<VehicleComparisonTrim | null>(null);
 
   const [selectCarModalOpen, setSelectCarModalOpen] = useState<boolean>(false);
@@ -132,7 +131,6 @@ export const CarComparisonPage: React.FC = () => {
 
   const handleOpenTestDrive = (trim: VehicleComparisonTrim) => {
     setSelectedTestDriveTrim(trim);
-    setTestDriveModalOpen(true);
   };
 
   const handleRemoveTrim = (trimId: string | number) => {
@@ -338,8 +336,10 @@ export const CarComparisonPage: React.FC = () => {
       {/* 8. Test Drive Modal */}
       {selectedTestDriveTrim && (
         <TestDriveBookingModal
-          isOpen={testDriveModalOpen}
-          onClose={() => setTestDriveModalOpen(false)}
+          key={selectedTestDriveTrim.id}
+          isOpen
+          onClose={() => setSelectedTestDriveTrim(null)}
+          initialVariantId={String(selectedTestDriveTrim.id)}
           carModelName={selectedTestDriveTrim.modelName || selectedTestDriveTrim.name}
           variantName={selectedTestDriveTrim.name}
         />
