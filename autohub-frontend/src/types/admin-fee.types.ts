@@ -12,18 +12,8 @@ export interface RegistrationFee {
   ngayHetHieuLuc?: string | null;
 }
 
-export interface BankLoanPackage {
-  id: string;
-  bank: string;
-  firstYearRate: number;
-  floatRate: number;
-  maxTenorYears: number;
-  maxLtvPercent: number;
-}
-
 export interface FeeOverviewData {
   provincialFees: RegistrationFee[];
-  bankLoans: BankLoanPackage[];
 }
 
 export interface UpdateRegistrationFeePayload {
@@ -36,5 +26,4 @@ export interface UpdateRegistrationFeePayload {
 
 export interface BatchUpdateFeePayload {
   provincialFees: RegistrationFee[];
-  bankLoans: BankLoanPackage[];
 }

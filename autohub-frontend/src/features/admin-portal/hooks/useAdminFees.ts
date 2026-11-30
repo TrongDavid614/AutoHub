@@ -2,27 +2,19 @@ import { useState, useEffect, useCallback } from 'react';
 import { adminFeeService } from '../services/admin-fee.service';
 import type {
   AdminRegistrationFee,
-  AdminBankLoan,
   CreateRegistrationFeePayload,
   UpdateRegistrationFeePayload,
-  CreateBankLoanPayload,
-  UpdateBankLoanPayload,
   FeeStats,
 } from '@/types/fee.types';
 import type { ProvinceOption } from '@/types/showroom.types';
 
 export const useAdminFees = () => {
-  const [activeTab, setActiveTab] = useState<'fees' | 'loans'>('fees');
   const [fees, setFees] = useState<AdminRegistrationFee[]>([]);
-  const [loans, setLoans] = useState<AdminBankLoan[]>([]);
   const [stats, setStats] = useState<FeeStats>({
     totalProvinces: 0,
     configuredProvinces: 0,
     avgRegistrationTaxRate: 10.0,
     evTaxRate: 0.0,
-    totalBankPartners: 0,
-    lowestInterestRate: 6.8,
-    maxLtv: 85,
   });
   const [provinces, setProvinces] = useState<ProvinceOption[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -38,12 +30,9 @@ export const useAdminFees = () => {
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Modals
+  // Fee Modals
   const [isFeeModalOpen, setIsFeeModalOpen] = useState(false);
   const [editingFee, setEditingFee] = useState<AdminRegistrationFee | null>(null);
-
-  const [isLoanModalOpen, setIsLoanModalOpen] = useState(false);
-  const [editingLoan, setEditingLoan] = useState<AdminBankLoan | null>(null);
 
   const showToast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
     setToastMessage(msg);
@@ -73,15 +62,6 @@ export const useAdminFees = () => {
     [page, pageSize, keyword]
   );
 
-  const fetchLoans = useCallback(async () => {
-    try {
-      const data = await adminFeeService.getLoans();
-      setLoans(data);
-    } catch (err: unknown) {
-      console.warn('Could not fetch bank loans:', err);
-    }
-  }, []);
-
   const fetchStats = useCallback(async () => {
     try {
       const data = await adminFeeService.getStats();
@@ -104,7 +84,7 @@ export const useAdminFees = () => {
     setIsLoading(true);
     setError(null);
     try {
-      await Promise.all([fetchFees(page, pageSize, keyword), fetchLoans(), fetchStats(), fetchProvinces()]);
+      await Promise.all([fetchFees(page, pageSize, keyword), fetchStats(), fetchProvinces()]);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Lỗi tải dữ liệu biểu phí';
       setError(msg);
@@ -112,7 +92,7 @@ export const useAdminFees = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [fetchFees, fetchLoans, fetchStats, fetchProvinces, page, pageSize, keyword, showToast]);
+  }, [fetchFees, fetchStats, fetchProvinces, page, pageSize, keyword, showToast]);
 
   useEffect(() => {
     loadAll();
@@ -184,78 +164,8 @@ export const useAdminFees = () => {
     }
   };
 
-  // Loan modal actions
-  const openCreateLoanModal = () => {
-    setEditingLoan(null);
-    setIsLoanModalOpen(true);
-  };
-
-  const openEditLoanModal = (loan: AdminBankLoan) => {
-    setEditingLoan(loan);
-    setIsLoanModalOpen(true);
-  };
-
-  const closeLoanModal = () => {
-    setIsLoanModalOpen(false);
-    setEditingLoan(null);
-  };
-
-  const handleSaveLoan = async (
-    payload: CreateBankLoanPayload | UpdateBankLoanPayload,
-    isEdit: boolean = Boolean(editingLoan)
-  ) => {
-    setIsSubmitting(true);
-    try {
-      if (isEdit && editingLoan) {
-        await adminFeeService.updateLoan(editingLoan.id, payload as UpdateBankLoanPayload);
-        showToast(`Cập nhật gói vay ${editingLoan.bankName} thành công`);
-      } else {
-        await adminFeeService.createLoan(payload as CreateBankLoanPayload);
-        showToast('Thêm mới đối tác gói vay thành công');
-      }
-      closeLoanModal();
-      await fetchLoans();
-      await fetchStats();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Không thể lưu gói vay';
-      showToast(msg, 'error');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleToggleLoanStatus = async (id: number, currentActive: boolean) => {
-    try {
-      const updated = await adminFeeService.toggleLoanStatus(id, !currentActive);
-      showToast(`Đã ${updated.active ? 'kích hoạt' : 'tạm dừng'} gói vay ${updated.bankName}`);
-      await fetchLoans();
-      await fetchStats();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Không thể cập nhật trạng thái';
-      showToast(msg, 'error');
-    }
-  };
-
-  const handleDeleteLoan = async (id: number, bankName: string) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa gói vay liên kết với ${bankName}?`)) {
-      return;
-    }
-    try {
-      await adminFeeService.deleteLoan(id);
-      showToast(`Đã xóa gói vay ${bankName} thành công`);
-      await fetchLoans();
-      await fetchStats();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Không thể xóa gói vay';
-      showToast(msg, 'error');
-    }
-  };
-
   return {
-    activeTab,
-    setActiveTab,
     fees,
-    loans,
     stats,
     provinces,
     isLoading,
@@ -273,19 +183,11 @@ export const useAdminFees = () => {
     isSubmitting,
     isFeeModalOpen,
     editingFee,
-    isLoanModalOpen,
-    editingLoan,
     loadAll,
     openCreateFeeModal,
     openEditFeeModal,
     closeFeeModal,
     handleSaveFee,
     handleDeleteFee,
-    openCreateLoanModal,
-    openEditLoanModal,
-    closeLoanModal,
-    handleSaveLoan,
-    handleToggleLoanStatus,
-    handleDeleteLoan,
   };
 };

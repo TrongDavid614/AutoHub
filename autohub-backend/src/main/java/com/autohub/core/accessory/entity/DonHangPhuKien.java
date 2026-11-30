@@ -31,6 +31,10 @@ public class DonHangPhuKien extends BaseEntity {
     @JoinColumn(name = "voucher_id")
     private Voucher voucher;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "phuong_thuc_van_chuyen_id")
+    private PhuongThucVanChuyen phuongThucVanChuyen;
+
     @Column(name = "ho_ten_nguoi_nhan", length = 100)
     private String hoTenNguoiNhan;
 

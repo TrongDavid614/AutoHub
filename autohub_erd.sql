@@ -184,6 +184,7 @@ CREATE TABLE [dbo].[don_hang_phu_kien](
 	[ma_don_hang] [nvarchar](50) COLLATE Vietnamese_CI_AS NOT NULL,
 	[nguoi_dung_id] [bigint] NOT NULL,
 	[voucher_id] [bigint] NULL,
+	[phuong_thuc_van_chuyen_id] [bigint] NULL,
 	[ho_ten_nguoi_nhan] [nvarchar](100) COLLATE Vietnamese_CI_AS NOT NULL,
 	[so_dien_thoai_nhan] [char](10) COLLATE Vietnamese_CI_AS NOT NULL,
 	[dia_chi_giao_hang] [nvarchar](255) COLLATE Vietnamese_CI_AS NOT NULL,
@@ -222,28 +223,6 @@ CREATE TABLE [dbo].[dong_xe](
 	[id] ASC
 )WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
 ) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]';
-    EXEC sp_executesql N'/****** Object:  Table [dbo].[goi_vay_ngan_hang]    Script Date: 11/25/2026 3:00:22 PM ******/
-SET ANSI_NULLS ON';
-    EXEC sp_executesql N'SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-SET ANSI_PADDING OFF;
-CREATE TABLE [dbo].[goi_vay_ngan_hang](
-	[id] [bigint] IDENTITY(1,1) NOT NULL,
-	[ten_ngan_hang] [nvarchar](100) COLLATE Vietnamese_CI_AS NOT NULL,
-	[ma_ngan_hang] [nvarchar](50) COLLATE Vietnamese_CI_AS NOT NULL,
-	[logo_url] [nvarchar](500) COLLATE Vietnamese_CI_AS NULL,
-	[lai_suat_nam] [decimal](5, 2) NOT NULL,
-	[ty_le_vay_toi_da] [decimal](5, 2) NOT NULL,
-	[thoi_han_toi_da_thang] [int] NOT NULL,
-	[dang_hoat_dong] [bit] NOT NULL,
-	[ghi_chu] [nvarchar](255) COLLATE Vietnamese_CI_AS NULL,
-	[created_at] [datetime2](0) NOT NULL,
-	[updated_at] [datetime2](0) NULL,
- CONSTRAINT [PK_goi_vay_ngan_hang] PRIMARY KEY CLUSTERED 
-(
-	[id] ASC
-)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
-) ON [PRIMARY]';
     EXEC sp_executesql N'/****** Object:  Table [dbo].[giao_dich_thanh_toan]    Script Date: 11/25/2026 3:00:22 PM ******/
 SET ANSI_NULLS ON';
     EXEC sp_executesql N'SET ANSI_NULLS ON;
@@ -1087,13 +1066,6 @@ INSERT [dbo].[dong_xe] ([id], [hang_xe_id], [ten_dong_xe], [phan_khuc], [xuat_xu
 INSERT [dbo].[dong_xe] ([id], [hang_xe_id], [ten_dong_xe], [phan_khuc], [xuat_xu], [mo_ta], [dang_hoat_dong]) VALUES (10, 8, N''Porsche Panamera'', N''E-Sedan'', N''Nhập khẩu nguyên chiếc Đức'', N''Sedan thể thao hạng sang cỡ lớn trang bị động cơ V8 Twin-Turbo và hộp số PDK.'', 1)
 INSERT [dbo].[dong_xe] ([id], [hang_xe_id], [ten_dong_xe], [phan_khuc], [xuat_xu], [mo_ta], [dang_hoat_dong]) VALUES (11, 9, N''BMW 4 Series'', N''D-Sedan'', N''Nhập khẩu nguyên chiếc Đức'', N''Coupe thể thao 2 cửa dẫn động cầu sau với động cơ TwinPower Turbo.'', 1)
 SET IDENTITY_INSERT [dbo].[dong_xe] OFF';
-    EXEC sp_executesql N'SET IDENTITY_INSERT [dbo].[goi_vay_ngan_hang] ON
-INSERT [dbo].[goi_vay_ngan_hang] ([id], [ten_ngan_hang], [ma_ngan_hang], [logo_url], [lai_suat_nam], [ty_le_vay_toi_da], [thoi_han_toi_da_thang], [dang_hoat_dong], [ghi_chu], [created_at], [updated_at]) VALUES (1, N''Vietcombank'', N''VCB'', N''https://upload.wikimedia.org/wikipedia/commons/2/2e/Logo_Vietcombank.svg'', CAST(6.99 AS Decimal(5, 2)), CAST(80.00 AS Decimal(5, 2)), 96, 1, N''Lãi suất ưu đãi cố định 12 tháng đầu cho khách hàng mua xe AutoHub'', CAST(N''2026-11-16T17:56:04.0000000'' AS DateTime2), NULL)
-INSERT [dbo].[goi_vay_ngan_hang] ([id], [ten_ngan_hang], [ma_ngan_hang], [logo_url], [lai_suat_nam], [ty_le_vay_toi_da], [thoi_han_toi_da_thang], [dang_hoat_dong], [ghi_chu], [created_at], [updated_at]) VALUES (2, N''Techcombank'', N''TCB'', N''https://upload.wikimedia.org/wikipedia/commons/7/7c/Techcombank_logo.png'', CAST(7.49 AS Decimal(5, 2)), CAST(85.00 AS Decimal(5, 2)), 96, 1, N''Phê duyệt hồ sơ online siêu tốc trong 30 phút, hạn mức vay cao'', CAST(N''2026-11-16T17:56:04.0000000'' AS DateTime2), NULL)
-INSERT [dbo].[goi_vay_ngan_hang] ([id], [ten_ngan_hang], [ma_ngan_hang], [logo_url], [lai_suat_nam], [ty_le_vay_toi_da], [thoi_han_toi_da_thang], [dang_hoat_dong], [ghi_chu], [created_at], [updated_at]) VALUES (3, N''VPBank'', N''VPB'', N''https://upload.wikimedia.org/wikipedia/commons/e/e4/VPBank_logo.svg'', CAST(7.99 AS Decimal(5, 2)), CAST(85.00 AS Decimal(5, 2)), 96, 1, N''Gói vay AutoHub FastTrack giải ngân trong ngày, thủ tục đơn giản'', CAST(N''2026-11-16T17:56:04.0000000'' AS DateTime2), NULL)
-INSERT [dbo].[goi_vay_ngan_hang] ([id], [ten_ngan_hang], [ma_ngan_hang], [logo_url], [lai_suat_nam], [ty_le_vay_toi_da], [thoi_han_toi_da_thang], [dang_hoat_dong], [ghi_chu], [created_at], [updated_at]) VALUES (4, N''Shinhan Bank'', N''SHB_VN'', N''https://upload.wikimedia.org/wikipedia/commons/4/4b/Shinhan_Bank_logo.svg'', CAST(6.50 AS Decimal(5, 2)), CAST(80.00 AS Decimal(5, 2)), 84, 1, N''Lãi suất cạnh tranh nhất phân khúc xe điện, biên độ thấp'', CAST(N''2026-11-16T17:56:04.0000000'' AS DateTime2), NULL)
-INSERT [dbo].[goi_vay_ngan_hang] ([id], [ten_ngan_hang], [ma_ngan_hang], [logo_url], [lai_suat_nam], [ty_le_vay_toi_da], [thoi_han_toi_da_thang], [dang_hoat_dong], [ghi_chu], [created_at], [updated_at]) VALUES (5, N''BIDV'', N''BIDV'', N''https://upload.wikimedia.org/wikipedia/vi/6/69/BIDV_logo.svg'', CAST(7.20 AS Decimal(5, 2)), CAST(80.00 AS Decimal(5, 2)), 96, 1, N''Gói tín dụng xanh tài trợ dòng xe điện và hybrid bảo vệ môi trường'', CAST(N''2026-11-16T17:56:04.0000000'' AS DateTime2), NULL)
-SET IDENTITY_INSERT [dbo].[goi_vay_ngan_hang] OFF';
     EXEC sp_executesql N'SET IDENTITY_INSERT [dbo].[giao_dich_thanh_toan] ON
 INSERT [dbo].[giao_dich_thanh_toan] ([id], [phieu_dat_coc_id], [don_hang_id], [ma_tham_chieu], [ma_giao_dich_vnpay], [ma_giao_dich_sepay], [loai_giao_dich], [phuong_thuc], [so_tien], [thoi_gian_khoi_tao], [thoi_gian_thanh_toan], [ma_ket_qua], [du_lieu_webhook], [trang_thai]) VALUES (8, 31, NULL, N''TXN-DEP-2026-CMP001'', NULL, N''SEP-DEP-2026-CMP001'', N''THANH_TOAN'', N''SEPAY'', CAST(40000000 AS Decimal(18, 0)), CAST(N''2026-11-09T17:00:00.0000000'' AS DateTime2), CAST(N''2026-11-09T17:08:00.0000000'' AS DateTime2), N''SUCCESS'', NULL, N''SUCCESS'')
 INSERT [dbo].[giao_dich_thanh_toan] ([id], [phieu_dat_coc_id], [don_hang_id], [ma_tham_chieu], [ma_giao_dich_vnpay], [ma_giao_dich_sepay], [loai_giao_dich], [phuong_thuc], [so_tien], [thoi_gian_khoi_tao], [thoi_gian_thanh_toan], [ma_ket_qua], [du_lieu_webhook], [trang_thai]) VALUES (9, 32, NULL, N''TXN-DEP-2026-CMP002'', NULL, N''SEP-DEP-2026-CMP002'', N''THANH_TOAN'', N''SEPAY'', CAST(40000000 AS Decimal(18, 0)), CAST(N''2026-11-08T15:00:00.0000000'' AS DateTime2), CAST(N''2026-11-08T15:08:00.0000000'' AS DateTime2), N''SUCCESS'', NULL, N''SUCCESS'')
@@ -2582,14 +2554,6 @@ ALTER TABLE [dbo].[dong_xe] ADD  CONSTRAINT [UQ_dx_hang_ten] UNIQUE NONCLUSTERED
     EXEC sp_executesql N'SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_PADDING ON;
-/****** Object:  Index [UQ_gvnh_ma]    Script Date: 11/25/2026 3:00:23 PM ******/
-ALTER TABLE [dbo].[goi_vay_ngan_hang] ADD  CONSTRAINT [UQ_gvnh_ma] UNIQUE NONCLUSTERED 
-(
-	[ma_ngan_hang] ASC
-)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, IGNORE_DUP_KEY = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]';
-    EXEC sp_executesql N'SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-SET ANSI_PADDING ON;
 /****** Object:  Index [UQ_gd_tham_chieu]    Script Date: 11/25/2026 3:00:23 PM ******/
 ALTER TABLE [dbo].[giao_dich_thanh_toan] ADD  CONSTRAINT [UQ_gd_tham_chieu] UNIQUE NONCLUSTERED 
 (
@@ -2829,14 +2793,6 @@ ALTER TABLE [dbo].[don_hang_phu_kien] ADD  CONSTRAINT [DF_dh_tt]  DEFAULT (N''PE
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_PADDING ON;
 ALTER TABLE [dbo].[dong_xe] ADD  CONSTRAINT [DF_dx_hd]  DEFAULT ((1)) FOR [dang_hoat_dong]';
-    EXEC sp_executesql N'SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-SET ANSI_PADDING ON;
-ALTER TABLE [dbo].[goi_vay_ngan_hang] ADD  CONSTRAINT [DF_gvnh_active]  DEFAULT ((1)) FOR [dang_hoat_dong]';
-    EXEC sp_executesql N'SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-SET ANSI_PADDING ON;
-ALTER TABLE [dbo].[goi_vay_ngan_hang] ADD  CONSTRAINT [DF_gvnh_created]  DEFAULT (sysdatetime()) FOR [created_at]';
     EXEC sp_executesql N'SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_PADDING ON;
@@ -3179,6 +3135,15 @@ REFERENCES [dbo].[voucher] ([id])';
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_PADDING ON;
 ALTER TABLE [dbo].[don_hang_phu_kien] CHECK CONSTRAINT [FK_dh_voucher]';
+    EXEC sp_executesql N'SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_PADDING ON;
+ALTER TABLE [dbo].[don_hang_phu_kien]  WITH CHECK ADD  CONSTRAINT [FK_dh_ptvc] FOREIGN KEY([phuong_thuc_van_chuyen_id])
+REFERENCES [dbo].[phuong_thuc_van_chuyen] ([id])';
+    EXEC sp_executesql N'SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_PADDING ON;
+ALTER TABLE [dbo].[don_hang_phu_kien] CHECK CONSTRAINT [FK_dh_ptvc]';
     EXEC sp_executesql N'SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_PADDING ON;

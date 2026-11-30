@@ -3,13 +3,10 @@ package com.autohub.modules.admin.controller;
 import com.autohub.common.dto.ApiResponse;
 import com.autohub.common.dto.PageResponseDto;
 import com.autohub.core.pricing.entity.BieuPhiLanBanh;
-import com.autohub.core.pricing.entity.GoiVayNganHang;
 import com.autohub.core.pricing.entity.TinhThanh;
 import com.autohub.core.pricing.repository.BieuPhiLanBanhRepository;
-import com.autohub.core.pricing.repository.GoiVayNganHangRepository;
 import com.autohub.core.pricing.repository.TinhThanhRepository;
 import com.autohub.modules.admin.dto.*;
-import jakarta.annotation.PostConstruct;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +17,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -33,72 +29,6 @@ public class AdminRegistrationFeeController {
 
     private final BieuPhiLanBanhRepository bieuPhiLanBanhRepository;
     private final TinhThanhRepository tinhThanhRepository;
-    private final GoiVayNganHangRepository goiVayNganHangRepository;
-
-    @PostConstruct
-    public void initDefaultBankLoans() {
-        try {
-            if (goiVayNganHangRepository.count() == 0) {
-                log.info("Khởi tạo danh sách ngân hàng liên kết và gói vay ưu đãi mặc định...");
-                List<GoiVayNganHang> list = new ArrayList<>();
-                list.add(GoiVayNganHang.builder()
-                        .tenNganHang("Vietcombank")
-                        .maNganHang("VCB")
-                        .laiSuatNamDau(6.99)
-                        .laiSuatThaNoi(10.5)
-                        .kyHanVayToiDaNam(8)
-                        .hanMucVayToiDaPhanTram(80)
-                        .ghiChu("Ưu đãi lãi suất cố định 12 tháng đầu, miễn phí phạt trả nợ trước hạn từ năm thứ 5")
-                        .dangHoatDong(true)
-                        .build());
-                list.add(GoiVayNganHang.builder()
-                        .tenNganHang("Techcombank")
-                        .maNganHang("TCB")
-                        .laiSuatNamDau(7.49)
-                        .laiSuatThaNoi(11.2)
-                        .kyHanVayToiDaNam(8)
-                        .hanMucVayToiDaPhanTram(85)
-                        .ghiChu("Hỗ trợ duyệt hồ sơ siêu tốc trong 4 giờ làm việc qua hạn mức liên kết AutoHub VIP")
-                        .dangHoatDong(true)
-                        .build());
-                list.add(GoiVayNganHang.builder()
-                        .tenNganHang("VPBank")
-                        .maNganHang("VPB")
-                        .laiSuatNamDau(7.99)
-                        .laiSuatThaNoi(11.8)
-                        .kyHanVayToiDaNam(7)
-                        .hanMucVayToiDaPhanTram(80)
-                        .ghiChu("Tài trợ đến 80% giá trị xe lăn bánh, thủ tục thẩm định linh hoạt không chứng minh phức tạp")
-                        .dangHoatDong(true)
-                        .build());
-                list.add(GoiVayNganHang.builder()
-                        .tenNganHang("Shinhan Bank")
-                        .maNganHang("SHB")
-                        .laiSuatNamDau(6.80)
-                        .laiSuatThaNoi(10.2)
-                        .kyHanVayToiDaNam(8)
-                        .hanMucVayToiDaPhanTram(75)
-                        .ghiChu("Lãi suất ưu đãi hấp dẫn dành riêng cho ô tô điện thân thiện môi trường")
-                        .dangHoatDong(true)
-                        .build());
-                list.add(GoiVayNganHang.builder()
-                        .tenNganHang("BIDV")
-                        .maNganHang("BIDV")
-                        .laiSuatNamDau(7.10)
-                        .laiSuatThaNoi(10.8)
-                        .kyHanVayToiDaNam(8)
-                        .hanMucVayToiDaPhanTram(80)
-                        .ghiChu("Gói tín dụng xanh đồng hành cùng chương trình chuyển đổi Net Zero 2026")
-                        .dangHoatDong(true)
-                        .build());
-
-                goiVayNganHangRepository.saveAll(list);
-                log.info("Đã khởi tạo thành công {} gói vay ngân hàng liên kết!", list.size());
-            }
-        } catch (Exception ex) {
-            log.warn("Không thể tự động seed gói vay ngân hàng: {}", ex.getMessage());
-        }
-    }
 
     // ==========================================
     // 1. BIỂU PHÍ LĂN BÁNH & TRƯỚC BẠ THEO TỈNH
@@ -190,109 +120,7 @@ public class AdminRegistrationFeeController {
     }
 
     // ==========================================
-    // 2. GÓI VAY NGÂN HÀNG & LÃI SUẤT TRẢ GÓP
-    // ==========================================
-
-    @GetMapping("/loans")
-    public ResponseEntity<ApiResponse<List<AdminBankLoanDto>>> getAllBankLoans() {
-        List<GoiVayNganHang> list = goiVayNganHangRepository.findAllByOrderByIdAsc();
-        List<AdminBankLoanDto> dtos = list.stream()
-                .map(this::toLoanDto)
-                .collect(Collectors.toList());
-
-        return ResponseEntity.ok(ApiResponse.ok(dtos, "Tải danh sách gói vay ngân hàng thành công"));
-    }
-
-    @PostMapping("/loans")
-    @Transactional
-    public ResponseEntity<ApiResponse<AdminBankLoanDto>> createBankLoan(
-            @Valid @RequestBody CreateBankLoanRequest request) {
-
-        String name = request.getBankName().trim();
-        if (goiVayNganHangRepository.existsByTenNganHangIgnoreCase(name)) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Ngân hàng '" + name + "' đã tồn tại trong danh sách liên kết"));
-        }
-
-        GoiVayNganHang loan = GoiVayNganHang.builder()
-                .tenNganHang(name)
-                .maNganHang(request.getBankCode() != null ? request.getBankCode().trim().toUpperCase() : null)
-                .logoUrl(request.getLogoUrl())
-                .laiSuatNamDau(request.getFirstYearRate())
-                .laiSuatThaNoi(request.getFloatingRate())
-                .kyHanVayToiDaNam(request.getMaxTenorYears())
-                .hanMucVayToiDaPhanTram(request.getMaxLtvPercent())
-                .ghiChu(request.getNote())
-                .dangHoatDong(request.getActive() != null ? request.getActive() : true)
-                .build();
-
-        loan = goiVayNganHangRepository.save(loan);
-        log.info("Admin added bank loan: {}", loan.getTenNganHang());
-
-        return ResponseEntity.ok(ApiResponse.ok(toLoanDto(loan), "Thêm gói vay ngân hàng mới thành công"));
-    }
-
-    @PutMapping("/loans/{id}")
-    @Transactional
-    public ResponseEntity<ApiResponse<AdminBankLoanDto>> updateBankLoan(
-            @PathVariable Long id,
-            @Valid @RequestBody UpdateBankLoanRequest request) {
-
-        GoiVayNganHang loan = goiVayNganHangRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy gói vay với ID: " + id));
-
-        if (request.getBankName() != null && !request.getBankName().trim().isEmpty()) {
-            String name = request.getBankName().trim();
-            if (goiVayNganHangRepository.existsByTenNganHangIgnoreCaseAndIdNot(name, id)) {
-                return ResponseEntity.badRequest().body(ApiResponse.error("Tên ngân hàng '" + name + "' đã tồn tại"));
-            }
-            loan.setTenNganHang(name);
-        }
-
-        if (request.getBankCode() != null) loan.setMaNganHang(request.getBankCode().trim().toUpperCase());
-        if (request.getLogoUrl() != null) loan.setLogoUrl(request.getLogoUrl());
-        if (request.getFirstYearRate() != null) loan.setLaiSuatNamDau(request.getFirstYearRate());
-        if (request.getFloatingRate() != null) loan.setLaiSuatThaNoi(request.getFloatingRate());
-        if (request.getMaxTenorYears() != null) loan.setKyHanVayToiDaNam(request.getMaxTenorYears());
-        if (request.getMaxLtvPercent() != null) loan.setHanMucVayToiDaPhanTram(request.getMaxLtvPercent());
-        if (request.getNote() != null) loan.setGhiChu(request.getNote());
-        if (request.getActive() != null) loan.setDangHoatDong(request.getActive());
-
-        loan = goiVayNganHangRepository.save(loan);
-        log.info("Admin updated bank loan #{}", id);
-
-        return ResponseEntity.ok(ApiResponse.ok(toLoanDto(loan), "Cập nhật gói vay ngân hàng thành công"));
-    }
-
-    @PutMapping("/loans/{id}/status")
-    @Transactional
-    public ResponseEntity<ApiResponse<AdminBankLoanDto>> toggleBankLoanStatus(
-            @PathVariable Long id,
-            @RequestParam boolean active) {
-
-        GoiVayNganHang loan = goiVayNganHangRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy gói vay với ID: " + id));
-
-        loan.setDangHoatDong(active);
-        loan = goiVayNganHangRepository.save(loan);
-        log.info("Admin toggled bank loan #{} active to {}", id, active);
-
-        return ResponseEntity.ok(ApiResponse.ok(toLoanDto(loan), "Cập nhật trạng thái gói vay thành công"));
-    }
-
-    @DeleteMapping("/loans/{id}")
-    @Transactional
-    public ResponseEntity<ApiResponse<Void>> deleteBankLoan(@PathVariable Long id) {
-        GoiVayNganHang loan = goiVayNganHangRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy gói vay với ID: " + id));
-
-        goiVayNganHangRepository.delete(loan);
-        log.info("Admin deleted bank loan #{}", id);
-
-        return ResponseEntity.ok(ApiResponse.ok(null, "Xóa gói vay ngân hàng thành công"));
-    }
-
-    // ==========================================
-    // 3. THỐNG KÊ TỔNG QUAN
+    // 2. THỐNG KÊ TỔNG QUAN
     // ==========================================
 
     @GetMapping("/stats")
@@ -307,30 +135,17 @@ public class AdminRegistrationFeeController {
                 .average()
                 .orElse(10.0);
 
-        List<GoiVayNganHang> loans = goiVayNganHangRepository.findByDangHoatDongTrueOrderByIdAsc();
-        double lowestRate = loans.stream()
-                .filter(l -> l.getLaiSuatNamDau() != null)
-                .mapToDouble(GoiVayNganHang::getLaiSuatNamDau)
-                .min()
-                .orElse(6.8);
-
-        int maxLtv = loans.stream()
-                .filter(l -> l.getHanMucVayToiDaPhanTram() != null)
-                .mapToInt(GoiVayNganHang::getHanMucVayToiDaPhanTram)
-                .max()
-                .orElse(85);
-
         FeeStatsDto stats = FeeStatsDto.builder()
                 .totalProvinces(totalProvinces)
                 .configuredProvinces(configuredProvinces)
                 .avgRegistrationTaxRate(Math.round(avgTax * 10.0) / 10.0)
                 .evTaxRate(0.0)
-                .totalBankPartners(loans.size())
-                .lowestInterestRate(lowestRate)
-                .maxLtv(maxLtv)
+                .totalBankPartners(0)
+                .lowestInterestRate(0.0)
+                .maxLtv(0)
                 .build();
 
-        return ResponseEntity.ok(ApiResponse.ok(stats, "Tải thống kê biểu phí & lãi suất thành công"));
+        return ResponseEntity.ok(ApiResponse.ok(stats, "Tải thống kê biểu phí lăn bánh thành công"));
     }
 
     // ==========================================
@@ -357,21 +172,6 @@ public class AdminRegistrationFeeController {
                 .effectiveDate(b.getNgayApDung())
                 .expiryDate(b.getNgayHetHieuLuc())
                 .active(isActive)
-                .build();
-    }
-
-    private AdminBankLoanDto toLoanDto(GoiVayNganHang g) {
-        return AdminBankLoanDto.builder()
-                .id(g.getId())
-                .bankName(g.getTenNganHang())
-                .bankCode(g.getMaNganHang())
-                .logoUrl(g.getLogoUrl())
-                .firstYearRate(g.getLaiSuatNamDau())
-                .floatingRate(g.getLaiSuatThaNoi())
-                .maxTenorYears(g.getKyHanVayToiDaNam())
-                .maxLtvPercent(g.getHanMucVayToiDaPhanTram())
-                .note(g.getGhiChu())
-                .active(g.isDangHoatDong())
                 .build();
     }
 

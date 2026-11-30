@@ -495,19 +495,23 @@ public class CustomerOrderController {
 
         BigDecimal shippingFee = (req.getShippingFee() != null) ? req.getShippingFee() : BigDecimal.ZERO;
         String donViVanChuyen = "Giao hàng tiêu chuẩn AutoHub Logistics";
+        PhuongThucVanChuyen selectedShippingMethod = null;
 
         if (req.getShippingMethodId() != null && !req.getShippingMethodId().isBlank()) {
             String methodKey = req.getShippingMethodId().trim().toUpperCase().replace('-', '_');
             Optional<PhuongThucVanChuyen> ptOpt = phuongThucVanChuyenRepository.findByMaPhuongThucIgnoreCase(methodKey);
             if (ptOpt.isPresent()) {
-                PhuongThucVanChuyen pt = ptOpt.get();
-                donViVanChuyen = pt.getTenPhuongThuc();
-                if (pt.getDieuKienMienPhi() != null && subtotal.compareTo(pt.getDieuKienMienPhi()) >= 0) {
+                selectedShippingMethod = ptOpt.get();
+                donViVanChuyen = selectedShippingMethod.getTenPhuongThuc();
+                if (selectedShippingMethod.getDieuKienMienPhi() != null && subtotal.compareTo(selectedShippingMethod.getDieuKienMienPhi()) >= 0) {
                     shippingFee = BigDecimal.ZERO;
-                } else if (pt.getChiPhi() != null) {
-                    shippingFee = pt.getChiPhi();
+                } else if (selectedShippingMethod.getChiPhi() != null) {
+                    shippingFee = selectedShippingMethod.getChiPhi();
                 }
             }
+        }
+        if (selectedShippingMethod == null) {
+            selectedShippingMethod = phuongThucVanChuyenRepository.findByMaPhuongThucIgnoreCase("STANDARD").orElse(null);
         }
 
         BigDecimal grandTotal = subtotal.subtract(discount).add(shippingFee);
@@ -528,6 +532,7 @@ public class CustomerOrderController {
                 .maDonHang(generatedOrderCode)
                 .nguoiDung(customer)
                 .voucher(appliedVoucher)
+                .phuongThucVanChuyen(selectedShippingMethod)
                 .hoTenNguoiNhan(req.getRecipientName() != null ? req.getRecipientName() : "Khách hàng AutoHub")
                 .soDienThoaiNhan(req.getPhone() != null ? req.getPhone() : "0912345678")
                 .diaChiGiaoHang(req.getShippingAddress() != null ? req.getShippingAddress() : "TP. Hồ Chí Minh")
@@ -626,6 +631,8 @@ public class CustomerOrderController {
         map.put("shippingAddress", order.getDiaChiGiaoHang() != null ? order.getDiaChiGiaoHang() : "Showroom AutoHub");
         map.put("shippingUnit", order.getDonViVanChuyen() != null ? order.getDonViVanChuyen() : "Giao hàng tiêu chuẩn AutoHub Logistics");
         map.put("donViVanChuyen", order.getDonViVanChuyen() != null ? order.getDonViVanChuyen() : "Giao hàng tiêu chuẩn AutoHub Logistics");
+        map.put("shippingMethodId", order.getPhuongThucVanChuyen() != null ? order.getPhuongThucVanChuyen().getId() : null);
+        map.put("shippingMethodCode", order.getPhuongThucVanChuyen() != null ? order.getPhuongThucVanChuyen().getMaPhuongThuc() : null);
         map.put("customerNote", order.getGhiChuKhachHang());
         map.put("paymentMethod", order.getPhuongThucThanhToan() != null ? order.getPhuongThucThanhToan().name() : "SEPAY");
         map.put("status", order.getTrangThai() != null ? order.getTrangThai().name() : "PAID");

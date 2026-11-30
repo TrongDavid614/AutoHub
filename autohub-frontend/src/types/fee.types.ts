@@ -15,19 +15,6 @@ export interface AdminRegistrationFee {
   active: boolean;
 }
 
-export interface AdminBankLoan {
-  id: number;
-  bankName: string;
-  bankCode?: string;
-  logoUrl?: string;
-  firstYearRate: number;
-  floatingRate: number;
-  maxTenorYears: number;
-  maxLtvPercent: number;
-  note?: string;
-  active: boolean;
-}
-
 export interface CreateRegistrationFeePayload {
   provinceId: number;
   registrationTaxRate: number;
@@ -49,36 +36,12 @@ export interface UpdateRegistrationFeePayload {
   expiryDate?: string;
 }
 
-export interface CreateBankLoanPayload {
-  bankName: string;
-  bankCode?: string;
-  logoUrl?: string;
-  firstYearRate: number;
-  floatingRate: number;
-  maxTenorYears: number;
-  maxLtvPercent: number;
-  note?: string;
-  active?: boolean;
-}
-
-export interface UpdateBankLoanPayload {
-  bankName?: string;
-  bankCode?: string;
-  logoUrl?: string;
-  firstYearRate?: number;
-  floatingRate?: number;
-  maxTenorYears?: number;
-  maxLtvPercent?: number;
-  note?: string;
-  active?: boolean;
-}
-
 export interface FeeStats {
   totalProvinces: number;
   configuredProvinces: number;
   avgRegistrationTaxRate: number;
   evTaxRate: number;
-  totalBankPartners: number;
-  lowestInterestRate: number;
-  maxLtv: number;
+  totalBankPartners?: number;
+  lowestInterestRate?: number;
+  maxLtv?: number;
 }

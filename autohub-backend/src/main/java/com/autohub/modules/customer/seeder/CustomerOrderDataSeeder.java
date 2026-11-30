@@ -3,9 +3,11 @@ package com.autohub.modules.customer.seeder;
 import com.autohub.core.accessory.entity.ChiTietDonHang;
 import com.autohub.core.accessory.entity.DonHangPhuKien;
 import com.autohub.core.accessory.entity.PhuKien;
+import com.autohub.core.accessory.entity.PhuongThucVanChuyen;
 import com.autohub.core.accessory.repository.ChiTietDonHangRepository;
 import com.autohub.core.accessory.repository.DonHangPhuKienRepository;
 import com.autohub.core.accessory.repository.PhuKienRepository;
+import com.autohub.core.accessory.repository.PhuongThucVanChuyenRepository;
 import com.autohub.core.enums.PhuongThucThanhToan;
 import com.autohub.core.enums.TrangThaiDonHang;
 import com.autohub.core.user.entity.NguoiDung;
@@ -31,6 +33,7 @@ public class CustomerOrderDataSeeder implements CommandLineRunner {
     private final ChiTietDonHangRepository chiTietDonHangRepository;
     private final PhuKienRepository phuKienRepository;
     private final NguoiDungRepository nguoiDungRepository;
+    private final PhuongThucVanChuyenRepository phuongThucVanChuyenRepository;
 
     @Override
     @Transactional
@@ -140,6 +143,7 @@ public class CustomerOrderDataSeeder implements CommandLineRunner {
         DonHangPhuKien order = DonHangPhuKien.builder()
                 .maDonHang(code)
                 .nguoiDung(customer)
+                .phuongThucVanChuyen(phuongThucVanChuyenRepository.findByMaPhuongThucIgnoreCase("STANDARD").orElse(null))
                 .hoTenNguoiNhan(customer.getHoTen() != null ? customer.getHoTen() : "Lê Hoàng Long")
                 .soDienThoaiNhan(customer.getSoDienThoai() != null ? customer.getSoDienThoai() : "0911333444")
                 .diaChiGiaoHang("72 Lê Thánh Tôn, Bến Nghé, Quận 1, TP. Hồ Chí Minh")
