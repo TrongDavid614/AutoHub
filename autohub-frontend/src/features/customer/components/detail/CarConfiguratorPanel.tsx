@@ -25,6 +25,7 @@ interface CarConfiguratorPanelProps {
   activeColor: string;
   onSelectColor: (colorId: string) => void;
   onOpenDeposit?: () => void;
+  onOpenTestDrive: () => void;
   car?: MockCar | null;
 }
 
@@ -34,6 +35,7 @@ export const CarConfiguratorPanel: React.FC<CarConfiguratorPanelProps> = ({
   activeColor,
   onSelectColor,
   onOpenDeposit,
+  onOpenTestDrive,
   car,
 }) => {
   const navigate = useNavigate();
@@ -355,7 +357,7 @@ export const CarConfiguratorPanel: React.FC<CarConfiguratorPanelProps> = ({
                 activeTrim,
               },
             });
-            navigate(car?.id ? `/test-drive?carId=${car.id}` : '/test-drive');
+            onOpenTestDrive();
           }}
           className="w-full py-2.5 px-5 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-subtle)] border border-[var(--line-strong)] text-[var(--text)] font-medium text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
         >

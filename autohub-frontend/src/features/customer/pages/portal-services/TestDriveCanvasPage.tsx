@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { X, ShieldCheck, Check, Sparkles, AlertCircle, ArrowLeft } from 'lucide-react';
 import { VehicleDemoCard } from '@/features/customer/components/VehicleDemoCard';
@@ -11,15 +11,21 @@ import { carService } from '@/features/customer/services/car.service';
 import { usePageTracking } from '@/hooks/usePageTracking';
 import type { MockCar } from '@/types/car.types';
 
-export const TestDriveCanvasPage: React.FC = () => {
+interface TestDriveCanvasPageProps {
+  initialCar?: MockCar;
+  onClose?: () => void;
+}
+
+export const TestDriveCanvasPage: React.FC<TestDriveCanvasPageProps> = ({ initialCar, onClose }) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user } = useAuthStore();
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const carIdParam = searchParams.get('carId') || searchParams.get('variantId');
+  const carIdParam = initialCar ? String(initialCar.id) : searchParams.get('carId') || searchParams.get('variantId');
 
   // Real Cars from database
-  const [cars, setCars] = useState<MockCar[]>([]);
+  const [cars, setCars] = useState<MockCar[]>(() => initialCar ? [initialCar] : []);
   const [selectedCarId, setSelectedCarId] = useState<string>(carIdParam || '1');
 
   // Dynamic available dates starting from valid 24h window
@@ -41,6 +47,23 @@ export const TestDriveCanvasPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
 
+  const handleClose = () => {
+    if (onClose) {
+      onClose();
+      return;
+    }
+
+    navigate('/cars');
+  };
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
   // 1. Tải danh sách xe từ database
   useEffect(() => {
     let isMounted = true;
@@ -48,6 +71,11 @@ export const TestDriveCanvasPage: React.FC = () => {
       .getAllCars()
       .then((list) => {
         if (isMounted && list && list.length > 0) {
+          if (initialCar) {
+            setCars(list.some((car) => String(car.id) === carIdParam) ? list : [initialCar, ...list]);
+            return;
+          }
+
           setCars(list);
           if (carIdParam && list.some((c) => String(c.id) === carIdParam)) {
             setSelectedCarId(carIdParam);
@@ -64,7 +92,7 @@ export const TestDriveCanvasPage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [carIdParam]);
+  }, [carIdParam, initialCar]);
 
   const selectedCar = useMemo(() => {
     return cars.find((c) => String(c.id) === String(selectedCarId)) || cars[0];
@@ -155,10 +183,173 @@ export const TestDriveCanvasPage: React.FC = () => {
       date: selectedDate,
       slot: selectedSlot,
     });
-    setTimeout(() => {
-      navigate('/customer/test-drives');
-    }, 1500);
   };
+
+  useEffect(() => {
+    if (!isSuccess) return;
+
+    const timeoutId = window.setTimeout(() => navigate('/customer/test-drives'), 1500);
+    return () => window.clearTimeout(timeoutId);
+  }, [isSuccess, navigate]);
+
+  const bookingPanel = (
+    <div className="relative z-10 w-full max-w-4xl rounded-xl bg-[var(--surface)] border border-[var(--line)] shadow-xl overflow-hidden my-6">
+      {/* Top Cobalt Accent Line */}
+      <div className="h-1 w-full bg-[var(--accent)]" />
+
+      {/* Interior Container */}
+      <div className="p-5 sm:p-7 space-y-5">
+        {/* SECTION 1: MODAL HEADER */}
+        <div className="flex items-start justify-between pb-3.5 border-b border-surface-highlight/60 gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-mono font-bold tracking-wider text-accent-primary uppercase">
+                TRẢI NGHIỆM ĐẶC QUYỀN VIP • AUTO-CONNECTED 800V
+              </span>
+              <span className="px-2 py-0.5 rounded-[2px] bg-accent-action/20 border border-accent-primary/30 text-accent-primary font-mono text-[9px] font-bold">
+                STAGE: DEMO PILOT
+              </span>
+            </div>
+
+            <h1 id="test-drive-title" className="text-xl md:text-2xl font-bold text-text-primary tracking-tight">
+              Đăng ký lái thử trải nghiệm {selectedCar?.name || 'AutoHub GT-e'}
+            </h1>
+
+            <p className="text-sm text-text-muted leading-relaxed max-w-2xl">
+              Cảm nhận sức mạnh vận hành thực tế, kiến trúc sạc siêu nhanh 800V và công nghệ lái tự hành an toàn cùng chuyên viên AutoHub.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleClose}
+            className="w-8 h-8 rounded-lg bg-surface-elevated text-text-secondary hover:text-text-primary flex items-center justify-center cursor-pointer transition-colors shrink-0"
+            aria-label="Đóng cửa sổ"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {isSuccess ? (
+          <div className="py-14 text-center space-y-3">
+            <div className="w-12 h-12 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
+              <Check className="w-6 h-6 stroke-[2.5]" />
+            </div>
+            <h2 className="text-lg font-bold text-[var(--text)]">
+              Đặt lịch lái thử xe Demo thành công!
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto">
+              Hệ thống đang chuyển bạn đến trang quản lý lịch hẹn lái thử cá nhân...
+            </p>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Error Alert */}
+            {errorMessage && (
+              <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            {/* SECTION 2: VEHICLE DEMO SELECTION CARD */}
+            <VehicleDemoCard
+              modelName={selectedCar?.name || 'AutoHub GT-e'}
+              variantName={selectedCar?.subtitle || selectedCar?.name || 'AutoHub GT-e Grand Touring'}
+              year="MY 2026"
+              power={selectedCar?.power ? selectedCar.power.replace(/[^0-9]/g, '') : '680'}
+              acceleration={selectedCar?.acceleration ? selectedCar.acceleration.replace(/[^0-9.]/g, '') : '3.2'}
+              range={selectedCar?.range ? selectedCar.range.replace(/[^0-9]/g, '') : '680'}
+              imageUrl={selectedCar?.images?.[0]}
+              availableCars={cars.map((c) => ({
+                id: c.id,
+                name: c.name,
+                subtitle: c.subtitle,
+                power: c.power,
+                acceleration: c.acceleration,
+                range: c.range,
+                image: c.images?.[0],
+              }))}
+              selectedCarId={selectedCarId}
+              onSelectCar={setSelectedCarId}
+            />
+
+            {/* SECTION 3: TEST DRIVE LOCATION SELECTION */}
+            <LocationSelector
+              selectedLocation={selectedLocation}
+              onSelectLocation={setSelectedLocation}
+            />
+
+            {/* SECTION 4: DATE & TIME SELECTION */}
+            <DateTimeSelector
+              selectedDate={selectedDate}
+              onSelectDate={setSelectedDate}
+              selectedSlot={selectedSlot}
+              onSelectSlot={setSelectedSlot}
+              bookedSlots={bookedSlots}
+            />
+
+            {/* SECTION 5: CUSTOMER INFORMATION FORM & SECTION 6: COMPLIANCE CHECKBOX */}
+            <CustomerInfoForm
+              fullName={fullName}
+              setFullName={setFullName}
+              phoneNumber={phoneNumber}
+              setPhoneNumber={setPhoneNumber}
+              note={note}
+              setNote={setNote}
+              licenseAgreed={licenseAgreed}
+              setLicenseAgreed={setLicenseAgreed}
+            />
+
+            {/* SECTION 7: MODAL FOOTER & ACTION BUTTONS */}
+            <div className="pt-3 border-t border-surface-highlight flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="flex items-center gap-2 text-xs text-text-muted">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Miễn phí trải nghiệm 100% • Bảo hiểm trách nhiệm lái thử toàn diện từ AutoHub.</span>
+              </div>
+
+              <div className="flex items-center gap-3 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="flex-1 sm:flex-none py-3 px-5 rounded-lg bg-surface-elevated hover:bg-surface-interactive border border-surface-highlight text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+                >
+                  Đóng
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="flex-1 sm:flex-none py-2.5 px-5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>
+                    {isSubmitting ? 'Đang xác nhận lịch...' : 'Xác nhận đăng ký lái thử'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+
+  if (onClose) {
+    return (
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="test-drive-title"
+        onCancel={(event) => {
+          event.preventDefault();
+          onClose();
+        }}
+        className="m-auto max-h-dvh w-full max-w-4xl overflow-y-auto overscroll-contain bg-transparent px-4 backdrop:bg-black/45"
+      >
+        {bookingPanel}
+      </dialog>
+    );
+  }
 
   return (
     <div className="relative min-h-screen w-full bg-canvas-deep flex items-center justify-center p-4 sm:p-6 lg:p-10 overflow-hidden">
@@ -184,147 +375,7 @@ export const TestDriveCanvasPage: React.FC = () => {
         <span>Quay lại</span>
       </button>
 
-      {/* 3. MODAL DIALOG CONTAINER */}
-      <div className="relative z-10 w-full max-w-4xl rounded-xl bg-[var(--surface)] border border-[var(--line)] shadow-xl overflow-hidden my-6">
-        {/* Top Cobalt Accent Line */}
-        <div className="h-1 w-full bg-[var(--accent)]" />
-
-        {/* Interior Container */}
-        <div className="p-5 sm:p-7 space-y-5">
-          {/* SECTION 1: MODAL HEADER */}
-          <div className="flex items-start justify-between pb-3.5 border-b border-surface-highlight/60 gap-4">
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-mono font-bold tracking-wider text-accent-primary uppercase">
-                  TRẢI NGHIỆM ĐẶC QUYỀN VIP • AUTO-CONNECTED 800V
-                </span>
-                <span className="px-2 py-0.5 rounded-[2px] bg-accent-action/20 border border-accent-primary/30 text-accent-primary font-mono text-[9px] font-bold">
-                  STAGE: DEMO PILOT
-                </span>
-              </div>
-
-              <h1 className="text-xl md:text-2xl font-bold text-text-primary tracking-tight">
-                Đăng ký lái thử trải nghiệm {selectedCar?.name || 'AutoHub GT-e'}
-              </h1>
-
-              <p className="text-sm text-text-muted leading-relaxed max-w-2xl">
-                Cảm nhận sức mạnh vận hành thực tế, kiến trúc sạc siêu nhanh 800V và công nghệ lái tự hành an toàn cùng chuyên viên AutoHub.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => navigate('/cars')}
-              className="w-8 h-8 rounded-lg bg-surface-elevated text-text-secondary hover:text-text-primary flex items-center justify-center cursor-pointer transition-colors shrink-0"
-              aria-label="Đóng cửa sổ"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {isSuccess ? (
-            <div className="py-14 text-center space-y-3">
-              <div className="w-12 h-12 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
-                <Check className="w-6 h-6 stroke-[2.5]" />
-              </div>
-              <h2 className="text-lg font-bold text-[var(--text)]">
-                Đặt lịch lái thử xe Demo thành công!
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto">
-                Hệ thống đang chuyển bạn đến trang quản lý lịch hẹn lái thử cá nhân...
-              </p>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-5">
-              {/* Error Alert */}
-              {errorMessage && (
-                <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
-
-              {/* SECTION 2: VEHICLE DEMO SELECTION CARD */}
-              <VehicleDemoCard
-                modelName={selectedCar?.name || 'AutoHub GT-e'}
-                variantName={selectedCar?.subtitle || selectedCar?.name || 'AutoHub GT-e Grand Touring'}
-                year="MY 2026"
-                power={selectedCar?.power ? selectedCar.power.replace(/[^0-9]/g, '') : '680'}
-                acceleration={selectedCar?.acceleration ? selectedCar.acceleration.replace(/[^0-9.]/g, '') : '3.2'}
-                range={selectedCar?.range ? selectedCar.range.replace(/[^0-9]/g, '') : '680'}
-                imageUrl={selectedCar?.images?.[0]}
-                availableCars={cars.map((c) => ({
-                  id: c.id,
-                  name: c.name,
-                  subtitle: c.subtitle,
-                  power: c.power,
-                  acceleration: c.acceleration,
-                  range: c.range,
-                  image: c.images?.[0],
-                }))}
-                selectedCarId={selectedCarId}
-                onSelectCar={setSelectedCarId}
-              />
-
-              {/* SECTION 3: TEST DRIVE LOCATION SELECTION */}
-              <LocationSelector
-                selectedLocation={selectedLocation}
-                onSelectLocation={setSelectedLocation}
-              />
-
-              {/* SECTION 4: DATE & TIME SELECTION */}
-              <DateTimeSelector
-                selectedDate={selectedDate}
-                onSelectDate={setSelectedDate}
-                selectedSlot={selectedSlot}
-                onSelectSlot={setSelectedSlot}
-                bookedSlots={bookedSlots}
-              />
-
-              {/* SECTION 5: CUSTOMER INFORMATION FORM & SECTION 6: COMPLIANCE CHECKBOX */}
-              <CustomerInfoForm
-                fullName={fullName}
-                setFullName={setFullName}
-                phoneNumber={phoneNumber}
-                setPhoneNumber={setPhoneNumber}
-                note={note}
-                setNote={setNote}
-                licenseAgreed={licenseAgreed}
-                setLicenseAgreed={setLicenseAgreed}
-              />
-
-              {/* SECTION 7: MODAL FOOTER & ACTION BUTTONS */}
-              <div className="pt-3 border-t border-surface-highlight flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div className="flex items-center gap-2 text-xs text-text-muted">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Miễn phí trải nghiệm 100% • Bảo hiểm trách nhiệm lái thử toàn diện từ AutoHub.</span>
-                </div>
-
-                <div className="flex items-center gap-3 w-full sm:w-auto">
-                  <button
-                    type="button"
-                    onClick={() => navigate('/cars')}
-                    className="flex-1 sm:flex-none py-3 px-5 rounded-lg bg-surface-elevated hover:bg-surface-interactive border border-surface-highlight text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
-                  >
-                    Đóng
-                  </button>
-
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="flex-1 sm:flex-none py-2.5 px-5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    <span>
-                      {isSubmitting ? 'Đang xác nhận lịch...' : 'Xác nhận đăng ký lái thử'}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            </form>
-          )}
-        </div>
-      </div>
+      {bookingPanel}
     </div>
   );
 };
