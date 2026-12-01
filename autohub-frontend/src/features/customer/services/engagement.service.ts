@@ -1,6 +1,6 @@
 import { axiosClient } from '@/lib/axios';
 import type { ApiResponse } from '@/types/api.types';
-import type { TestDriveItem } from '@/features/customer/types/test-drive.types';
+import type { ShowroomOption, TestDriveItem } from '@/features/customer/types/test-drive.types';
 
 export interface BookTestDrivePayload {
   customerId?: number;
@@ -21,6 +21,18 @@ export interface BookTestDriveResult {
 }
 
 export const engagementService = {
+  async getShowrooms(): Promise<ShowroomOption[]> {
+    try {
+      const res = await axiosClient.get<unknown, ApiResponse<ShowroomOption[]>>('/customer/engagement/showrooms');
+      if (res?.data && Array.isArray(res.data)) {
+        return res.data;
+      }
+    } catch {
+      // fallback
+    }
+    return [];
+  },
+
   async getMyTestDrives(customerId?: number): Promise<TestDriveItem[]> {
     try {
       const url = customerId
@@ -36,11 +48,11 @@ export const engagementService = {
     return [];
   },
 
-  async getBookedSlots(date: string, variantId?: number, customerId?: number): Promise<string[]> {
+  async getBookedSlots(date: string, showroomId?: number, variantId?: number): Promise<string[]> {
     try {
       let url = `/customer/engagement/test-drives/booked-slots?date=${encodeURIComponent(date)}`;
+      if (showroomId) url += `&showroomId=${showroomId}`;
       if (variantId) url += `&variantId=${variantId}`;
-      if (customerId) url += `&customerId=${customerId}`;
       const res = await axiosClient.get<unknown, ApiResponse<string[]>>(url);
       if (res?.data && Array.isArray(res.data)) {
         return res.data;

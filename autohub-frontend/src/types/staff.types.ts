@@ -70,6 +70,8 @@ export interface DemoCarOption {
   bienSo: string;
   model: string;
   showroom: string;
+  showroomId?: number;
+  phienBanId?: number;
   trangThai: string;
 }
 
@@ -120,13 +122,15 @@ export interface StaffTestDriveBooking {
   phone?: string;
   driverLicenseNumber?: string;
   carModel: string;
+  phienBanId?: number;
+  showroomId?: number;
   preferredTime?: string;
   scheduledTime?: string;
   locationType?: 'SHOWROOM' | 'HOME';
   pickupLocation?: string;
   assignedDemoCar?: string;
   assignedDemoPlate?: string;
-  status: 'PENDING' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED';
+  status: 'PENDING' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
   hasValidLicense?: boolean;
   licenseVerified?: boolean;
   satisfactionRating?: number;

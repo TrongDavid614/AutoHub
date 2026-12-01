@@ -119,10 +119,18 @@ export const TestDriveRowCard: React.FC<TestDriveRowCardProps> = ({
             </div>
           </div>
 
-          {item.demoCarPlate && (
+          {item.demoCarPlate ? (
             <div className="flex items-center gap-2 pt-1 text-xs text-emerald-700 font-medium">
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Biển số xe Demo: <span className="font-mono font-semibold">{item.demoCarPlate}</span> • Cố vấn: {item.consultantName}</span>
+              <span>
+                Biển số xe Demo: <span className="font-mono font-semibold">{item.demoCarPlate}</span>
+                {item.consultantName ? ` • Cố vấn: ${item.consultantName}` : ''}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 pt-1 text-xs text-text-muted">
+              <Clock className="w-3.5 h-3.5" />
+              <span>Chưa gán biển số xe Demo (chờ Showroom điều phối)</span>
             </div>
           )}
         </div>

@@ -1,5 +1,16 @@
 export type TestDriveStatus = 'PENDING' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
 
+export interface ShowroomOption {
+  id: number;
+  tenShowroom: string;
+  diaChi: string;
+  soDienThoai?: string;
+  gioMoCua: string;
+  gioDongCua: string;
+  provinceName?: string;
+  demoCarCount?: number;
+}
+
 export interface TestDriveItem {
   id: number;
   bookingCode: string;
@@ -13,8 +24,8 @@ export interface TestDriveItem {
   timeSlot: string;
   status: TestDriveStatus;
   hasDrivingLicense: boolean;
-  demoCarPlate?: string;
-  consultantName?: string;
-  evaluationNote?: string;
+  demoCarPlate?: string | null;
+  consultantName?: string | null;
+  evaluationNote?: string | null;
   createdAt: string;
 }

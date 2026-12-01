@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -58,18 +59,25 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // 1. Công khai các endpoint Authentication & Tra cứu khách vãng lai & Tải file tĩnh
                 .requestMatchers("/auth/login", "/auth/register", "/auth/forgot-password", "/auth/verify-otp", "/auth/reset-password", "/auth/google").permitAll()
-                .requestMatchers("/customer/cars/**", "/customer/accessories/**", "/accessories/**").permitAll()
+                .requestMatchers("/customer/cars/**", "/cars/**").permitAll()
+                .requestMatchers("/customer/accessories/**", "/accessories/**").permitAll()
+                .requestMatchers("/customer/estimator/**").permitAll()
+                .requestMatchers("/customer/vouchers/**").permitAll()
+                .requestMatchers("/customer/shipping-methods/**", "/shipping-methods/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/customer/engagement/test-drives/booked-slots").permitAll()
+                .requestMatchers(HttpMethod.GET, "/customer/engagement/showrooms").permitAll()
+                .requestMatchers(HttpMethod.POST, "/customer/engagement/consultations").permitAll()
                 .requestMatchers("/payment/**", "/sepay/**").permitAll()
                 .requestMatchers("/uploads/**").permitAll()
-                .requestMatchers("/ai/**", "/ai-consultant/**").permitAll()
+                .requestMatchers("/ai/**", "/customer/ai/**", "/ai-consultant/**").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
                 .requestMatchers("/tracking/**").permitAll()
 
                 // 2. Tra cứu thông tin tài khoản hiện tại yêu cầu đã xác thực
                 .requestMatchers("/auth/me").authenticated()
 
-                // 3. Phân vùng Khách hàng (cho phép khách duyệt cọc xe, đặt phụ kiện)
-                .requestMatchers("/customer/**").permitAll()
+                // 3. Phân vùng Khách hàng giao dịch/cá nhân (đặt cọc, đơn hàng, giỏ hàng, lái thử, hồ sơ, địa chỉ)
+                .requestMatchers("/customer/**").hasAnyRole("CUSTOMER", "STAFF", "ADMIN")
 
                 // 4. Phân vùng Nhân viên vận hành Showroom & Kho
                 .requestMatchers("/staff/**").hasAnyRole("STAFF", "ADMIN")

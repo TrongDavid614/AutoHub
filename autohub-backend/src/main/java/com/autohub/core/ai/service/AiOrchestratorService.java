@@ -22,6 +22,7 @@ import com.autohub.core.user.repository.NhatKyHanhViRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +45,9 @@ public class AiOrchestratorService {
     private final NguoiDungRepository nguoiDungRepository;
     private final NhatKyHanhViRepository nhatKyHanhViRepository;
     private final PhienBanXeRepository phienBanXeRepository;
+
+    @Value("${spring.ai.openai.chat.options.model:gemini-2.5-flash}")
+    private String aiModel;
 
     public AiOrchestratorService(
             AiQueryRouter aiQueryRouter,
@@ -161,7 +165,7 @@ public class AiOrchestratorService {
         return AiChatMessageDto.builder()
                 .id("ai-msg-" + System.currentTimeMillis())
                 .sender("AI")
-                .senderTitle("AutoHub AI Specialist (Google Gemini 1.5 Flash & Spring AI)")
+                .senderTitle(AiConfig.formatSenderTitle(aiModel))
                 .timestamp(nowTime)
                 .content(finalAnswer)
                 .uiBlockType(result.getUiBlockType())

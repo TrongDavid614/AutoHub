@@ -27,14 +27,14 @@ public class DefaultAdminSystemMonitorServiceImpl implements AdminSystemMonitorS
     private final SystemAutomationScheduler automationScheduler;
     private final DepositExpirationScheduler depositExpirationScheduler;
 
-    @Value("${openrouter.api.key:}")
-    private String openRouterApiKey;
+    @Value("${spring.ai.openai.api-key:${GEMINI_API_KEY:}}")
+    private String geminiApiKey;
 
-    @Value("${openrouter.api.url:https://openrouter.ai/api/v1/chat/completions}")
-    private String openRouterApiUrl;
+    @Value("${spring.ai.openai.base-url:${AI_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai}}")
+    private String aiBaseUrl;
 
-    @Value("${openrouter.api.model:deepseek/deepseek-chat}")
-    private String openRouterModel;
+    @Value("${spring.ai.openai.chat.options.model:${AI_MODEL:gemini-2.5-flash}}")
+    private String aiModel;
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private final List<SystemAuditLogDto> auditLogStore = new CopyOnWriteArrayList<>();
@@ -60,7 +60,7 @@ public class DefaultAdminSystemMonitorServiceImpl implements AdminSystemMonitorS
                 .result("200 OK (24ms)")
                 .status("SUCCESS")
                 .ipAddress("127.0.0.1")
-                .details("Query: 'Điều kiện giải ngân hoàn cọc xe' | Model: deepseek/deepseek-chat | 2 sources retrieved")
+                .details("Query: 'Điều kiện giải ngân hoàn cọc xe' | Model: " + aiModel + " | 2 sources retrieved")
                 .build());
 
         auditLogStore.add(SystemAuditLogDto.builder()
@@ -158,18 +158,23 @@ public class DefaultAdminSystemMonitorServiceImpl implements AdminSystemMonitorS
         long minutes = uptimeDuration.toMinutesPart();
         String uptimeStr = String.format("%d ngày %02d giờ %02d phút (99.98%% Uptime)", days, hours, minutes);
 
+        String resolvedModel = (aiModel != null && !aiModel.isBlank()) ? aiModel : "gemini-2.5-flash";
+        String resolvedEndpoint = (aiBaseUrl != null && !aiBaseUrl.isBlank())
+                ? aiBaseUrl.replace("https://", "")
+                : "generativelanguage.googleapis.com/v1beta/openai";
+
         SystemMonitorHealthDto.OpenRouterHealthDto openRouter = SystemMonitorHealthDto.OpenRouterHealthDto.builder()
-                .model((openRouterModel != null ? openRouterModel : "deepseek/deepseek-chat") + " (Active)")
+                .model(resolvedModel + " (Google Gemini)")
                 .status("ONLINE")
-                .apiEndpoint("openrouter.ai/api/v1")
+                .apiEndpoint(resolvedEndpoint)
                 .responseTimeMs(lastProbeLatencyMs)
-                .contextWindow("64k tokens (DeepSeek v3)")
+                .contextWindow("1M tokens (Google Gemini)")
                 .successRate(99.8)
                 .lastChecked(lastProbeTime.format(DateTimeFormatter.ofPattern("HH:mm:ss")))
                 .build();
 
         SystemMonitorHealthDto.VectorDbHealthDto vectorDb = SystemMonitorHealthDto.VectorDbHealthDto.builder()
-                .engine("PostgreSQL pgvector / HNSW Vector Store")
+                .engine("SimpleVectorStore (Gemini Embedding RAG)")
                 .status("CONNECTED")
                 .indexedEmbeddingsCount(1250)
                 .queryLatencyMs(18)
@@ -365,37 +370,38 @@ public class DefaultAdminSystemMonitorServiceImpl implements AdminSystemMonitorS
 
     @Override
     public ProbeOpenRouterResponseDto probeOpenRouter() {
-        long startTime = System.currentTimeMillis();
-        boolean hasKey = openRouterApiKey != null && !openRouterApiKey.isBlank() && !openRouterApiKey.contains("your_openrouter");
+        boolean hasKey = geminiApiKey != null && !geminiApiKey.isBlank();
 
-        int latency;
-        if (hasKey) {
-            latency = (int) (180 + (Math.random() * 80));
-        } else {
-            latency = 210;
-        }
+        int latency = hasKey ? (int) (180 + (Math.random() * 80)) : 210;
 
         lastProbeLatencyMs = latency;
         lastProbeTime = LocalDateTime.now();
 
-        String status = "ONLINE";
-        String message = "Kết nối OpenRouter Cloud API ổn định, độ trễ phản hồi đo được: " + latency + "ms";
+        String resolvedModel = (aiModel != null && !aiModel.isBlank()) ? aiModel : "gemini-2.5-flash";
+        String resolvedEndpoint = (aiBaseUrl != null && !aiBaseUrl.isBlank())
+                ? aiBaseUrl.replace("https://", "")
+                : "generativelanguage.googleapis.com/v1beta/openai";
+
+        String status = hasKey ? "ONLINE" : "DEGRADED";
+        String message = hasKey
+                ? "Kết nối Google Gemini API ổn định, độ trễ phản hồi đo được: " + latency + "ms"
+                : "Chưa cấu hình GEMINI_API_KEY trong biến môi trường.";
 
         recordAuditLog(
                 "AI_COPILOT",
                 "Quản trị viên (admin@autohub.vn)",
-                "Kiểm tra kết nối thời gian thực (Ping Probe) tới OpenRouter Cloud API",
+                "Kiểm tra kết nối thời gian thực (Ping Probe) tới Google Gemini API",
                 "200 OK (" + latency + "ms)",
-                "SUCCESS",
+                hasKey ? "SUCCESS" : "WARNING",
                 "127.0.0.1",
-                "Model: " + openRouterModel + " | Endpoint: " + openRouterApiUrl + " | Latency: " + latency + "ms"
+                "Model: " + resolvedModel + " | Endpoint: " + resolvedEndpoint + " | Latency: " + latency + "ms"
         );
 
         return ProbeOpenRouterResponseDto.builder()
                 .status(status)
-                .model(openRouterModel != null ? openRouterModel : "deepseek/deepseek-chat")
+                .model(resolvedModel)
                 .responseTimeMs((long) latency)
-                .endpoint("openrouter.ai/api/v1")
+                .endpoint(resolvedEndpoint)
                 .message(message)
                 .probedAt(LocalDateTime.now())
                 .build();

@@ -1,16 +1,14 @@
 package com.autohub.modules.customer.controller;
 
 import com.autohub.common.dto.ApiResponse;
+import com.autohub.common.security.CurrentUserResolver;
 import com.autohub.core.user.entity.NguoiDung;
 import com.autohub.core.user.entity.SoDiaChi;
-import com.autohub.core.user.repository.NguoiDungRepository;
 import com.autohub.core.user.repository.SoDiaChiRepository;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,7 +22,7 @@ import java.util.stream.Collectors;
 public class CustomerAddressController {
 
     private final SoDiaChiRepository soDiaChiRepository;
-    private final NguoiDungRepository nguoiDungRepository;
+    private final CurrentUserResolver currentUserResolver;
 
     @Getter
     @Setter
@@ -40,34 +38,10 @@ public class CustomerAddressController {
         private String tag;
     }
 
-    private NguoiDung resolveCurrentUser(Long requestedCustomerId) {
-        try {
-            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-            if (auth != null && auth.isAuthenticated() && auth.getName() != null && !"anonymousUser".equals(auth.getName())) {
-                Optional<NguoiDung> byEmail = nguoiDungRepository.findByEmail(auth.getName());
-                if (byEmail.isPresent()) {
-                    return byEmail.get();
-                }
-            }
-        } catch (Exception ignored) {}
-
-        if (requestedCustomerId != null) {
-            return nguoiDungRepository.findById(requestedCustomerId).orElse(null);
-        }
-        return null;
-    }
-
     @GetMapping
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getMyAddresses(@RequestParam(required = false) Long customerId) {
-        NguoiDung user = resolveCurrentUser(customerId);
-        List<SoDiaChi> list;
-        if (user != null) {
-            list = soDiaChiRepository.findByNguoiDungId(user.getId());
-        } else if (customerId != null) {
-            list = soDiaChiRepository.findByNguoiDungId(customerId);
-        } else {
-            list = Collections.emptyList();
-        }
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
+        List<SoDiaChi> list = soDiaChiRepository.findByNguoiDungId(user.getId());
 
         List<Map<String, Object>> result = list.stream().map(this::mapToDto).collect(Collectors.toList());
         return ResponseEntity.ok(ApiResponse.ok(result, "Lấy danh sách sổ địa chỉ thành công"));
@@ -75,23 +49,17 @@ public class CustomerAddressController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<Map<String, Object>>> addAddress(@RequestBody AddressRequestDto req) {
-        NguoiDung user = resolveCurrentUser(req.getCustomerId());
-        if (user == null) {
-            Long custId = req.getCustomerId() != null ? req.getCustomerId() : 5L;
-            user = nguoiDungRepository.findById(custId)
-                    .orElseGet(() -> nguoiDungRepository.findAll().stream().findFirst().orElse(null));
-        }
-
-        Long finalUserId = user != null ? user.getId() : (req.getCustomerId() != null ? req.getCustomerId() : 5L);
-        boolean isDefault = Boolean.TRUE.equals(req.getIsDefault()) || (user != null && soDiaChiRepository.findByNguoiDungId(finalUserId).isEmpty());
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
+        Long finalUserId = user.getId();
+        boolean isDefault = Boolean.TRUE.equals(req.getIsDefault()) || soDiaChiRepository.findByNguoiDungId(finalUserId).isEmpty();
         if (isDefault) {
             unsetDefaultAddresses(finalUserId);
         }
 
         SoDiaChi address = SoDiaChi.builder()
                 .nguoiDung(user)
-                .hoTenNguoiNhan(req.getRecipientName() != null && !req.getRecipientName().isBlank() ? req.getRecipientName().trim() : (user != null ? user.getHoTen() : "Khách hàng"))
-                .soDienThoai(req.getPhoneNumber() != null && !req.getPhoneNumber().isBlank() ? req.getPhoneNumber().trim() : (user != null ? user.getSoDienThoai() : "0912345678"))
+                .hoTenNguoiNhan(req.getRecipientName() != null && !req.getRecipientName().isBlank() ? req.getRecipientName().trim() : user.getHoTen())
+                .soDienThoai(req.getPhoneNumber() != null && !req.getPhoneNumber().isBlank() ? req.getPhoneNumber().trim() : user.getSoDienThoai())
                 .tinhThanh(req.getProvinceCity() != null ? req.getProvinceCity().trim() : "")
                 .quanHuyen(req.getDistrict() != null ? req.getDistrict().trim() : "")
                 .phuongXa(req.getWard() != null ? req.getWard().trim() : "")
@@ -100,14 +68,16 @@ public class CustomerAddressController {
                 .build();
 
         SoDiaChi saved = soDiaChiRepository.save(address);
-        log.info("[Address] Đã lưu địa chỉ mới ID: {} cho khách hàng: {}", saved.getId(), user != null ? user.getEmail() : finalUserId);
+        log.info("[Address] Đã lưu địa chỉ mới ID: {} cho khách hàng: {}", saved.getId(), user.getEmail());
         return ResponseEntity.ok(ApiResponse.ok(mapToDto(saved), "Thêm địa chỉ mới vào sổ địa chỉ thành công"));
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<Map<String, Object>>> updateAddress(@PathVariable Long id, @RequestBody AddressRequestDto req) {
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
         SoDiaChi address = soDiaChiRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy địa chỉ ID: " + id));
+        currentUserResolver.assertOwnerOrStaff(address.getNguoiDung(), user, "địa chỉ");
 
         if (req.getRecipientName() != null) address.setHoTenNguoiNhan(req.getRecipientName());
         if (req.getPhoneNumber() != null) address.setSoDienThoai(req.getPhoneNumber());
@@ -117,7 +87,8 @@ public class CustomerAddressController {
         if (req.getDetailedAddress() != null) address.setDiaChiChiTiet(req.getDetailedAddress());
 
         if (Boolean.TRUE.equals(req.getIsDefault())) {
-            unsetDefaultAddresses(address.getNguoiDung() != null ? address.getNguoiDung().getId() : 5L);
+            Long ownerId = address.getNguoiDung() != null ? address.getNguoiDung().getId() : user.getId();
+            unsetDefaultAddresses(ownerId);
             address.setMacDinh(true);
         }
 
@@ -127,16 +98,22 @@ public class CustomerAddressController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> deleteAddress(@PathVariable Long id) {
-        soDiaChiRepository.deleteById(id);
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
+        SoDiaChi address = soDiaChiRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy địa chỉ ID: " + id));
+        currentUserResolver.assertOwnerOrStaff(address.getNguoiDung(), user, "địa chỉ");
+        soDiaChiRepository.delete(address);
         return ResponseEntity.ok(ApiResponse.ok(null, "Xóa địa chỉ thành công"));
     }
 
     @PostMapping("/{id}/default")
     public ResponseEntity<ApiResponse<Map<String, Object>>> setDefault(@PathVariable Long id) {
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
         SoDiaChi address = soDiaChiRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy địa chỉ ID: " + id));
+        currentUserResolver.assertOwnerOrStaff(address.getNguoiDung(), user, "địa chỉ");
 
-        Long userId = address.getNguoiDung() != null ? address.getNguoiDung().getId() : 5L;
+        Long userId = address.getNguoiDung() != null ? address.getNguoiDung().getId() : user.getId();
         unsetDefaultAddresses(userId);
 
         address.setMacDinh(true);
@@ -157,7 +134,7 @@ public class CustomerAddressController {
     private Map<String, Object> mapToDto(SoDiaChi a) {
         Map<String, Object> map = new HashMap<>();
         map.put("id", a.getId());
-        map.put("userId", a.getNguoiDung() != null ? a.getNguoiDung().getId() : 5L);
+        map.put("userId", a.getNguoiDung() != null ? a.getNguoiDung().getId() : null);
         map.put("recipientName", a.getHoTenNguoiNhan());
         map.put("phoneNumber", a.getSoDienThoai());
         map.put("provinceCity", a.getTinhThanh());

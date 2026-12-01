@@ -14,6 +14,8 @@ public class DemoCarOptionDto {
     private String bienSo;
     private String model;
     private String showroom;
+    private Long showroomId;
+    private Long phienBanId;
     private String trangThai;
 }
 

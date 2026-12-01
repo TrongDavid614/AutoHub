@@ -3,13 +3,19 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { X, ShieldCheck, Check, Sparkles, AlertCircle, ArrowLeft } from 'lucide-react';
 import { VehicleDemoCard } from '@/features/customer/components/VehicleDemoCard';
 import { LocationSelector, type LocationType } from '@/features/customer/components/LocationSelector';
-import { DateTimeSelector, getFirstValidBookingDateAndSlot } from '@/features/customer/components/DateTimeSelector';
+import { DateTimeSelector } from '@/features/customer/components/DateTimeSelector';
 import { CustomerInfoForm } from '@/features/customer/components/CustomerInfoForm';
+import {
+  getFirstValidBookingDateAndSlot,
+  isSlotAvailable24h,
+  isSlotWithinShowroomHours,
+} from '@/features/customer/utils/testDriveSchedule';
 import { useAuthStore } from '@/store/useAuthStore';
 import { engagementService } from '@/features/customer/services/engagement.service';
 import { carService } from '@/features/customer/services/car.service';
 import { usePageTracking } from '@/hooks/usePageTracking';
 import type { MockCar } from '@/types/car.types';
+import type { ShowroomOption } from '@/features/customer/types/test-drive.types';
 
 interface TestDriveCanvasPageProps {
   initialCar?: MockCar;
@@ -19,29 +25,37 @@ interface TestDriveCanvasPageProps {
 export const TestDriveCanvasPage: React.FC<TestDriveCanvasPageProps> = ({ initialCar, onClose }) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user } = useAuthStore();
+  const { user, isAuthenticated } = useAuthStore();
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   const carIdParam = initialCar ? String(initialCar.id) : searchParams.get('carId') || searchParams.get('variantId');
 
   // Real Cars from database
   const [cars, setCars] = useState<MockCar[]>(() => initialCar ? [initialCar] : []);
-  const [selectedCarId, setSelectedCarId] = useState<string>(carIdParam || '1');
+  const [selectedCarId, setSelectedCarId] = useState<string | null>(null);
 
   // Dynamic available dates starting from valid 24h window
   const initialBooking = useMemo(() => getFirstValidBookingDateAndSlot(), []);
 
+  const [showrooms, setShowrooms] = useState<ShowroomOption[]>([]);
+  const [selectedShowroomId, setSelectedShowroomId] = useState<number | null>(null);
+  const [catalogLoaded, setCatalogLoaded] = useState<boolean>(false);
+
   const [selectedLocation, setSelectedLocation] = useState<LocationType>('SHOWROOM');
+  const [homeAddress, setHomeAddress] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string>(initialBooking.date);
   const [selectedSlot, setSelectedSlot] = useState<string>(initialBooking.slot);
   const [bookedSlots, setBookedSlots] = useState<string[]>([]);
+  const [loadedSlotKey, setLoadedSlotKey] = useState<string>('');
 
-  const [fullName, setFullName] = useState<string>(user?.fullName || 'Nguyễn Văn A');
-  const [phoneNumber, setPhoneNumber] = useState<string>(user?.phoneNumber || '0912345678');
-  const [note, setNote] = useState<string>(
-    'Muốn trải nghiệm tính năng tự hành ADAS LiDAR trên cao tốc Long Thành.'
-  );
+  const [fullNameInput, setFullNameInput] = useState<string | null>(null);
+  const [phoneNumberInput, setPhoneNumberInput] = useState<string | null>(null);
+  const [note, setNote] = useState<string>('');
   const [licenseAgreed, setLicenseAgreed] = useState<boolean>(true);
+
+  const effectiveCarId = selectedCarId ?? carIdParam ?? '1';
+  const fullName = fullNameInput ?? user?.fullName ?? '';
+  const phoneNumber = phoneNumberInput ?? user?.phoneNumber ?? '';
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -64,29 +78,35 @@ export const TestDriveCanvasPage: React.FC<TestDriveCanvasPageProps> = ({ initia
     return () => dialog.close();
   }, []);
 
-  // 1. Tải danh sách xe từ database
+  // 1. Tải danh sách xe & showroom từ database
   useEffect(() => {
     let isMounted = true;
-    carService
-      .getAllCars()
-      .then((list) => {
-        if (isMounted && list && list.length > 0) {
+
+    Promise.all([carService.getAllCars(), engagementService.getShowrooms()])
+      .then(([list, showroomList]) => {
+        if (!isMounted) return;
+        if (list && list.length > 0) {
           if (initialCar) {
             setCars(list.some((car) => String(car.id) === carIdParam) ? list : [initialCar, ...list]);
-            return;
+          } else {
+            setCars(list);
           }
-
-          setCars(list);
-          if (carIdParam && list.some((c) => String(c.id) === carIdParam)) {
-            setSelectedCarId(carIdParam);
-          } else if (!list.some((c) => String(c.id) === selectedCarId)) {
-            setSelectedCarId(String(list[0].id));
-          }
+        }
+        setShowrooms(showroomList);
+        if (showroomList.length > 0) {
+          setSelectedShowroomId((prev) =>
+            prev && showroomList.some((s) => s.id === prev) ? prev : showroomList[0].id
+          );
         }
       })
       .catch(() => {
         if (isMounted) {
           setErrorMessage('Chưa kết nối được Backend để tải danh sách xe lái thử.');
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setCatalogLoaded(true);
         }
       });
     return () => {
@@ -95,37 +115,79 @@ export const TestDriveCanvasPage: React.FC<TestDriveCanvasPageProps> = ({ initia
   }, [carIdParam, initialCar]);
 
   const selectedCar = useMemo(() => {
-    return cars.find((c) => String(c.id) === String(selectedCarId)) || cars[0];
-  }, [cars, selectedCarId]);
+    return cars.find((c) => String(c.id) === String(effectiveCarId)) || cars[0];
+  }, [cars, effectiveCarId]);
+
+  const selectedShowroom = useMemo(() => {
+    return showrooms.find((sr) => sr.id === selectedShowroomId) ?? showrooms[0] ?? null;
+  }, [showrooms, selectedShowroomId]);
 
   const { trackAction } = usePageTracking({
     loaiThucThe: 'TEST_DRIVE',
     maThucThe: selectedCar ? Number(selectedCar.id) : undefined,
     viewAction: 'INITIATE_TEST_DRIVE',
     metadata: {
-      carId: selectedCarId,
+      carId: effectiveCarId,
       carName: selectedCar?.name,
       location: selectedLocation,
     },
   });
 
-  // 2. Tải danh sách khung giờ đã kín lịch (trùng lịch) theo ngày và mẫu xe
+  const activeShowroomId = selectedShowroom?.id ?? null;
+  const activeVariantId = selectedCar ? Number(selectedCar.id) : undefined;
+  const currentSlotKey =
+    activeShowroomId && activeVariantId
+      ? `${selectedDate}|${activeShowroomId}|${activeVariantId}`
+      : '';
+  const isLoadingShowrooms = !catalogLoaded;
+  const isLoadingSlots = Boolean(currentSlotKey && loadedSlotKey !== currentSlotKey);
+
+  // 2. Tải danh sách khung giờ đã kín lịch (theo Showroom, ngày và mẫu xe)
   useEffect(() => {
+    if (!activeShowroomId || !activeVariantId) return;
+
     let isMounted = true;
-    const variantId = selectedCar ? Number(selectedCar.id) : undefined;
-    engagementService.getBookedSlots(selectedDate, variantId, user?.id).then((slots) => {
-      if (isMounted) {
-        setBookedSlots(slots || []);
-      }
-    });
+    const requestKey = `${selectedDate}|${activeShowroomId}|${activeVariantId}`;
+    engagementService
+      .getBookedSlots(selectedDate, activeShowroomId, activeVariantId)
+      .then((slots) => {
+        if (isMounted) {
+          setBookedSlots(slots || []);
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setLoadedSlotKey(requestKey);
+        }
+      });
     return () => {
       isMounted = false;
     };
-  }, [selectedDate, selectedCar?.id, user?.id]);
+  }, [selectedDate, activeShowroomId, activeVariantId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+
+    if (!isAuthenticated || !user) {
+      setErrorMessage('Quý khách vui lòng đăng nhập tài khoản thành viên để đặt lịch hẹn lái thử.');
+      return;
+    }
+
+    if (!selectedCar) {
+      setErrorMessage('Vui lòng chọn phiên bản xe để đăng ký lái thử.');
+      return;
+    }
+
+    if (!selectedShowroom) {
+      setErrorMessage('Vui lòng chọn chi nhánh Showroom phục vụ lái thử.');
+      return;
+    }
+
+    if (selectedLocation === 'HOME' && homeAddress.trim().length < 15) {
+      setErrorMessage('Quý khách vui lòng nhập rõ địa chỉ cụ thể (ít nhất 15 ký tự) khi chọn lái thử tại nhà.');
+      return;
+    }
 
     if (!fullName.trim()) {
       setErrorMessage('Quý khách vui lòng nhập họ và tên.');
@@ -133,7 +195,7 @@ export const TestDriveCanvasPage: React.FC<TestDriveCanvasPageProps> = ({ initia
     }
 
     if (!/^(0[3|5|7|8|9])+([0-9]{8})$/.test(phoneNumber.replace(/\s/g, ''))) {
-      setErrorMessage('Số điện thoại không hợp lệ (yêu cầu 10 chữ số).');
+      setErrorMessage('Số điện thoại không hợp lệ (yêu cầu 10 chữ số bắt đầu bằng 0).');
       return;
     }
 
@@ -144,27 +206,50 @@ export const TestDriveCanvasPage: React.FC<TestDriveCanvasPageProps> = ({ initia
       return;
     }
 
+    if (isLoadingSlots) {
+      setErrorMessage('Hệ thống đang kiểm tra khung giờ trống tại Showroom. Vui lòng đợi giây lát.');
+      return;
+    }
+
+    if (!isSlotAvailable24h(selectedDate, selectedSlot)) {
+      setErrorMessage('Khung giờ đã chọn không đủ thời gian chuẩn bị tối thiểu 24 giờ. Vui lòng chọn khung giờ khác.');
+      return;
+    }
+
+    if (!isSlotWithinShowroomHours(selectedSlot, selectedShowroom.gioMoCua, selectedShowroom.gioDongCua)) {
+      setErrorMessage(
+        `Khung giờ ${selectedSlot} nằm ngoài giờ hoạt động (${selectedShowroom.gioMoCua} - ${selectedShowroom.gioDongCua}) của ${selectedShowroom.tenShowroom}.`
+      );
+      return;
+    }
+
     if (bookedSlots.includes(selectedSlot)) {
       setErrorMessage(
-        `Khung giờ ${selectedSlot} ngày ${selectedDate} đã có khách đăng ký kín lịch hoặc bạn đã có lịch khác. Vui lòng chọn khung giờ khác!`
+        `Khung giờ ${selectedSlot} ngày ${selectedDate} đã kín suất tại ${selectedShowroom.tenShowroom} hoặc bạn đã có lịch trùng. Vui lòng chọn khung giờ khác!`
       );
       return;
     }
 
     setIsSubmitting(true);
-    const startTime = selectedSlot.split(' - ')[0] || '09:00';
+    const startTime = selectedSlot.split(' - ')[0] || '08:30';
     const fullIso = `${selectedDate}T${startTime}:00`;
+    const diaDiemLaiThu =
+      selectedLocation === 'SHOWROOM'
+        ? selectedShowroom.tenShowroom
+        : `Tại nhà: ${homeAddress.trim()}`;
 
     const res = await engagementService.bookTestDrive({
-      customerId: user?.id || 5,
-      phienBanId: selectedCar ? Number(selectedCar.id) : 1,
-      showroomId: 2,
+      customerId: user.id,
+      phienBanId: Number(selectedCar.id),
+      showroomId: selectedShowroom.id,
       hoTenKhach: fullName.trim(),
       soDienThoaiKhach: phoneNumber.replace(/\s/g, ''),
-      diaDiemLaiThu: selectedLocation === 'SHOWROOM' ? 'Showroom AutoHub Flagship Thủ Đức' : 'Tại địa chỉ nhà riêng khách hàng',
+      diaDiemLaiThu,
       thoiGianHen: fullIso,
       camKetGplx: licenseAgreed,
-      ghiChu: `${note} - Lái thử ${selectedCar?.name || 'AutoHub GT-e'} khung giờ ${selectedSlot} ngày ${selectedDate}`,
+      ghiChu: note.trim()
+        ? `${note.trim()} - Lái thử ${selectedCar.name} khung giờ ${selectedSlot} ngày ${selectedDate}`
+        : `Lái thử ${selectedCar.name} khung giờ ${selectedSlot} ngày ${selectedDate}`,
     });
 
     if (!res.success) {
@@ -270,14 +355,23 @@ export const TestDriveCanvasPage: React.FC<TestDriveCanvasPageProps> = ({ initia
                 range: c.range,
                 image: c.images?.[0],
               }))}
-              selectedCarId={selectedCarId}
-              onSelectCar={setSelectedCarId}
+              selectedCarId={selectedCar?.id ?? effectiveCarId}
+              onSelectCar={(id) => setSelectedCarId(id)}
             />
 
             {/* SECTION 3: TEST DRIVE LOCATION SELECTION */}
             <LocationSelector
               selectedLocation={selectedLocation}
               onSelectLocation={setSelectedLocation}
+              showrooms={showrooms}
+              selectedShowroomId={selectedShowroom?.id ?? null}
+              onSelectShowroom={(id) => {
+                setSelectedShowroomId(id);
+                setErrorMessage(null);
+              }}
+              homeAddress={homeAddress}
+              onHomeAddressChange={setHomeAddress}
+              isLoadingShowrooms={isLoadingShowrooms}
             />
 
             {/* SECTION 4: DATE & TIME SELECTION */}
@@ -287,14 +381,17 @@ export const TestDriveCanvasPage: React.FC<TestDriveCanvasPageProps> = ({ initia
               selectedSlot={selectedSlot}
               onSelectSlot={setSelectedSlot}
               bookedSlots={bookedSlots}
+              openTime={selectedShowroom?.gioMoCua || '08:00'}
+              closeTime={selectedShowroom?.gioDongCua || '18:00'}
+              isLoadingSlots={isLoadingSlots}
             />
 
             {/* SECTION 5: CUSTOMER INFORMATION FORM & SECTION 6: COMPLIANCE CHECKBOX */}
             <CustomerInfoForm
               fullName={fullName}
-              setFullName={setFullName}
+              setFullName={setFullNameInput}
               phoneNumber={phoneNumber}
-              setPhoneNumber={setPhoneNumber}
+              setPhoneNumber={setPhoneNumberInput}
               note={note}
               setNote={setNote}
               licenseAgreed={licenseAgreed}
@@ -319,7 +416,7 @@ export const TestDriveCanvasPage: React.FC<TestDriveCanvasPageProps> = ({ initia
 
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || !selectedShowroom || isLoadingSlots}
                   className="flex-1 sm:flex-none py-2.5 px-5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <Sparkles className="w-4 h-4" />

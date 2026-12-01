@@ -1,6 +1,7 @@
 package com.autohub.modules.customer.controller;
 
 import com.autohub.common.dto.ApiResponse;
+import com.autohub.common.security.CurrentUserResolver;
 import com.autohub.common.util.PaymentSandboxHelper;
 import com.autohub.core.accessory.entity.ChiTietDonHang;
 import com.autohub.core.accessory.entity.ChiTietGioHang;
@@ -25,14 +26,11 @@ import com.autohub.core.enums.TrangThaiDonHang;
 import com.autohub.core.pricing.entity.Voucher;
 import com.autohub.core.pricing.repository.VoucherRepository;
 import com.autohub.core.user.entity.NguoiDung;
-import com.autohub.core.user.repository.NguoiDungRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -53,7 +51,7 @@ public class CustomerOrderController {
     private final ChiTietDonHangRepository chiTietDonHangRepository;
     private final PhuKienRepository phuKienRepository;
     private final VoucherRepository voucherRepository;
-    private final NguoiDungRepository nguoiDungRepository;
+    private final CurrentUserResolver currentUserResolver;
     private final DanhGiaRepository danhGiaRepository;
     private final GioHangRepository gioHangRepository;
     private final ChiTietGioHangRepository chiTietGioHangRepository;
@@ -69,35 +67,11 @@ public class CustomerOrderController {
     @Value("${sepay.sandbox-mode:true}")
     private boolean sandboxMode;
 
-    private NguoiDung resolveCurrentUser(Long requestedCustomerId) {
-        try {
-            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-            if (auth != null && auth.isAuthenticated() && auth.getName() != null && !"anonymousUser".equals(auth.getName())) {
-                Optional<NguoiDung> byEmail = nguoiDungRepository.findByEmail(auth.getName());
-                if (byEmail.isPresent()) {
-                    return byEmail.get();
-                }
-            }
-        } catch (Exception ignored) {}
-
-        if (requestedCustomerId != null) {
-            return nguoiDungRepository.findById(requestedCustomerId).orElse(null);
-        }
-        return null;
-    }
-
     @GetMapping({"", "/my-orders"})
     @Transactional
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getOrders(@RequestParam(required = false) Long customerId) {
-        NguoiDung user = resolveCurrentUser(customerId);
-        List<DonHangPhuKien> orders;
-        if (user != null) {
-            orders = donHangRepository.findByNguoiDungIdOrderByNgayDatDesc(user.getId());
-        } else if (customerId != null) {
-            orders = donHangRepository.findByNguoiDungIdOrderByNgayDatDesc(customerId);
-        } else {
-            orders = Collections.emptyList();
-        }
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
+        List<DonHangPhuKien> orders = donHangRepository.findByNguoiDungIdOrderByNgayDatDesc(user.getId());
 
         if (orders.isEmpty()) {
             return ResponseEntity.ok(ApiResponse.ok(Collections.emptyList(), "Lấy danh sách đơn hàng thành công"));
@@ -201,10 +175,12 @@ public class CustomerOrderController {
 
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getOrderDetail(@PathVariable String id) {
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
         DonHangPhuKien order = resolveOrderByIdOrCode(id);
         if (order == null) {
             throw new IllegalArgumentException("Không tìm thấy đơn hàng: " + id);
         }
+        currentUserResolver.assertOwnerOrStaff(order.getNguoiDung(), user, "đơn hàng");
 
         List<ChiTietDonHang> items = chiTietDonHangRepository.findByDonHangId(order.getId());
         return ResponseEntity.ok(ApiResponse.ok(mapOrderToDto(order, items), "Chi tiết đơn hàng"));
@@ -213,10 +189,12 @@ public class CustomerOrderController {
     @PostMapping(value = {"/{id}/verify-payment", "/{id}/confirm-payment"})
     @Transactional(readOnly = true)
     public ResponseEntity<ApiResponse<Map<String, Object>>> verifyPayment(@PathVariable String id) {
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
         DonHangPhuKien order = resolveOrderByIdOrCode(id);
         if (order == null) {
             return ResponseEntity.badRequest().body(ApiResponse.error("Không tìm thấy đơn hàng: " + id));
         }
+        currentUserResolver.assertOwnerOrStaff(order.getNguoiDung(), user, "đơn hàng");
 
         List<ChiTietDonHang> items = chiTietDonHangRepository.findByDonHangId(order.getId());
         if (order.getTrangThai() == TrangThaiDonHang.PAID || order.getTrangThai() == TrangThaiDonHang.PROCESSING) {
@@ -232,8 +210,10 @@ public class CustomerOrderController {
             @PathVariable Long id,
             @RequestBody(required = false) Map<String, String> body
     ) {
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
         DonHangPhuKien order = donHangRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng ID: " + id));
+        currentUserResolver.assertOwnerOrStaff(order.getNguoiDung(), user, "đơn hàng");
 
         if (order.getTrangThai() == TrangThaiDonHang.DELIVERED || order.getTrangThai() == TrangThaiDonHang.CANCELLED) {
             return ResponseEntity.badRequest().body(ApiResponse.error("Không thể hủy đơn hàng ở trạng thái hiện tại."));
@@ -255,8 +235,10 @@ public class CustomerOrderController {
             @PathVariable Long id,
             @RequestBody(required = false) Map<String, String> body
     ) {
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
         DonHangPhuKien order = donHangRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng ID: " + id));
+        currentUserResolver.assertOwnerOrStaff(order.getNguoiDung(), user, "đơn hàng");
 
         order.setTrangThai(TrangThaiDonHang.REFUND_REQUIRED);
         String reason = (body != null && body.containsKey("reason")) ? body.get("reason") : "Yêu cầu đổi/trả hàng";
@@ -287,8 +269,10 @@ public class CustomerOrderController {
     @PostMapping("/{id}/delivered")
     @Transactional
     public ResponseEntity<ApiResponse<Map<String, Object>>> confirmDelivered(@PathVariable Long id) {
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
         DonHangPhuKien order = donHangRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng ID: " + id));
+        currentUserResolver.assertOwnerOrStaff(order.getNguoiDung(), user, "đơn hàng");
 
         order.setTrangThai(TrangThaiDonHang.DELIVERED);
         order.setNgayGiaoHang(LocalDateTime.now());
@@ -326,13 +310,10 @@ public class CustomerOrderController {
             @PathVariable Long id,
             @RequestBody SubmitReviewRequestDto request
     ) {
+        NguoiDung customer = currentUserResolver.requireAuthenticatedUser();
         DonHangPhuKien order = donHangRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng ID: " + id));
-
-        Long customerId = request.getCustomerId() != null ? request.getCustomerId() :
-                (order.getNguoiDung() != null ? order.getNguoiDung().getId() : 1L);
-        NguoiDung customer = nguoiDungRepository.findById(customerId)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người dùng"));
+        currentUserResolver.assertOwnerOrStaff(order.getNguoiDung(), customer, "đơn hàng");
 
         List<ChiTietDonHang> orderItems = chiTietDonHangRepository.findByDonHangId(id);
 
@@ -437,17 +418,7 @@ public class CustomerOrderController {
             HttpServletRequest servletRequest,
             @RequestBody CreateOrderRequestDto req
     ) {
-        NguoiDung customer = resolveCurrentUser(req.getCustomerId());
-        if (customer == null && req.getCustomerId() != null) {
-            customer = nguoiDungRepository.findById(req.getCustomerId()).orElse(null);
-        }
-        if (customer == null) {
-            customer = nguoiDungRepository.findAll().stream().findFirst().orElse(null);
-        }
-
-        if (customer == null) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Không tìm thấy tài khoản người dùng"));
-        }
+        NguoiDung customer = currentUserResolver.requireAuthenticatedUser();
 
         // 1. Kiểm tra tồn kho thực tế của từng sản phẩm trước khi tạo đơn
         if (req.getItems() == null || req.getItems().isEmpty()) {

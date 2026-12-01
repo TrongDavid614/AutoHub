@@ -1,5 +1,6 @@
 package com.autohub.core.ai.service;
 
+import com.autohub.core.ai.config.AiConfig;
 import com.autohub.core.ai.dto.AiChatMessageDto;
 import com.autohub.core.ai.dto.AiChatRequest;
 import com.autohub.core.ai.executor.CarCatalogExecutor;
@@ -7,6 +8,7 @@ import com.autohub.core.car.entity.PhienBanXe;
 import com.autohub.core.car.repository.PhienBanXeRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -20,6 +22,9 @@ public class CustomerAiService {
 
     private final AiOrchestratorService aiOrchestratorService;
     private final PhienBanXeRepository phienBanXeRepository;
+
+    @Value("${spring.ai.openai.chat.options.model:gemini-2.5-flash}")
+    private String aiModel;
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -47,7 +52,7 @@ public class CustomerAiService {
         AiChatMessageDto welcome = AiChatMessageDto.builder()
                 .id("init-msg-01")
                 .sender("AI")
-                .senderTitle("AutoHub AI Specialist (Google Gemini 1.5 Flash & Spring AI)")
+                .senderTitle(AiConfig.formatSenderTitle(aiModel))
                 .timestamp(nowTime)
                 .content("Xin chào quý khách! Tôi là Trợ lý AI Chuyên gia Ô tô AutoHub được vận hành trên kiến trúc Router-Executor và truy vấn dữ liệu thời gian thực từ AutoHubDB. Tôi có thể hỗ trợ quý khách tra cứu thông số kỹ thuật, giá xe, kiểm tra tồn kho tại showroom, dự toán chi phí lăn bánh chính xác và gợi ý phụ kiện tương thích. Quý khách đang quan tâm đến dòng xe nào hôm nay?")
                 .uiBlockType(vehicleCard != null ? "CAR_CARD" : "NONE")

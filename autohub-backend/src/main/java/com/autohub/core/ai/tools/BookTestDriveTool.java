@@ -1,9 +1,11 @@
 package com.autohub.core.ai.tools;
 
+import com.autohub.common.security.CurrentUserResolver;
 import com.autohub.core.car.entity.PhienBanXe;
 import com.autohub.core.car.repository.PhienBanXeRepository;
 import com.autohub.core.engagement.entity.LichHenLaiThu;
 import com.autohub.core.engagement.repository.LichHenLaiThuRepository;
+import com.autohub.core.engagement.service.TestDriveBookingService;
 import com.autohub.core.enums.TrangThaiLichHen;
 import com.autohub.core.showroom.entity.Showroom;
 import com.autohub.core.showroom.repository.ShowroomRepository;
@@ -36,6 +38,8 @@ public class BookTestDriveTool {
     private final PhienBanXeRepository phienBanXeRepository;
     private final ShowroomRepository showroomRepository;
     private final NguoiDungRepository nguoiDungRepository;
+    private final CurrentUserResolver currentUserResolver;
+    private final TestDriveBookingService testDriveBookingService;
 
     @Data
     @Builder
@@ -68,15 +72,18 @@ public class BookTestDriveTool {
                 hoTenKhach, soDienThoai, vehicleKeyword, showroomKeyword, appointmentTime);
 
         try {
-            // 1. Tìm phiên bản xe phù hợp nhất theo từ khóa
-            List<PhienBanXe> cars = phienBanXeRepository.findAll();
-            String vKw = vehicleKeyword != null ? vehicleKeyword.trim().toLowerCase() : "";
-            PhienBanXe matchedCar = cars.stream()
+            // 1. Match active car variant without silent wrong-model fallback
+            List<PhienBanXe> activeCars = phienBanXeRepository.findAll().stream()
                     .filter(c -> !c.isDeleted() && c.isDangHoatDong())
-                    .filter(c -> c.getTenPhienBan().toLowerCase().contains(vKw)
-                            || (c.getDongXe() != null && c.getDongXe().getTenDongXe().toLowerCase().contains(vKw)))
-                    .findFirst()
-                    .orElse(cars.isEmpty() ? null : cars.get(0));
+                    .toList();
+            String vKw = vehicleKeyword != null ? vehicleKeyword.trim().toLowerCase() : "";
+            PhienBanXe matchedCar = vKw.isBlank()
+                    ? (activeCars.isEmpty() ? null : activeCars.get(0))
+                    : activeCars.stream()
+                            .filter(c -> c.getTenPhienBan().toLowerCase().contains(vKw)
+                                    || (c.getDongXe() != null && c.getDongXe().getTenDongXe().toLowerCase().contains(vKw)))
+                            .findFirst()
+                            .orElse(null);
 
             if (matchedCar == null) {
                 return BookingResult.builder()
@@ -85,72 +92,70 @@ public class BookTestDriveTool {
                         .build();
             }
 
-            // 2. Tìm showroom phù hợp nhất
-            List<Showroom> showrooms = showroomRepository.findAll();
-            String sKw = showroomKeyword != null ? showroomKeyword.trim().toLowerCase() : "";
-            Showroom matchedShowroom = showrooms.stream()
+            // 2. Match active showroom without silent wrong-branch fallback
+            List<Showroom> activeShowrooms = showroomRepository.findAll().stream()
                     .filter(Showroom::isDangHoatDong)
-                    .filter(s -> s.getTenShowroom().toLowerCase().contains(sKw)
-                            || s.getDiaChi().toLowerCase().contains(sKw))
-                    .findFirst()
-                    .orElse(showrooms.isEmpty() ? null : showrooms.get(0));
+                    .toList();
+            String sKw = showroomKeyword != null ? showroomKeyword.trim().toLowerCase() : "";
+            Showroom matchedShowroom = sKw.isBlank()
+                    ? (activeShowrooms.isEmpty() ? null : activeShowrooms.get(0))
+                    : activeShowrooms.stream()
+                            .filter(s -> s.getTenShowroom().toLowerCase().contains(sKw)
+                                    || (s.getDiaChi() != null && s.getDiaChi().toLowerCase().contains(sKw)))
+                            .findFirst()
+                            .orElse(null);
 
-            // 3. Phân giải thời gian hẹn theo đúng mong muốn của khách (ví dụ: '10 giờ ngày mai' -> đúng 10:00 ngày mai)
-            LocalDateTime bookingDateTime = parseBookingDateTime(appointmentTime);
-
-            // Đảm bảo tuân thủ 100% ràng buộc CSDL AutoHubDB: CK_lh_24h ([thoi_gian_hen] >= dateadd(hour, 24, [ngay_tao]))
-            LocalDateTime ngayTao = LocalDateTime.now();
-            if (bookingDateTime.isBefore(ngayTao.plusHours(24))) {
-                ngayTao = bookingDateTime.minusHours(25);
-            }
-
-            // 4. Tìm người dùng hoặc gán tài khoản mặc định
-            NguoiDung customer = (soDienThoai != null && !soDienThoai.isBlank())
-                    ? nguoiDungRepository.findBySoDienThoai(soDienThoai.trim()).orElse(null)
-                    : null;
-            if (customer == null) {
-                customer = nguoiDungRepository.findAll().stream().filter(u -> !u.isDeleted()).findFirst()
-                        .orElseThrow(() -> new IllegalStateException("Hệ thống chưa có người dùng nào"));
-            }
-
-            // 5. Kiểm tra ràng buộc UX_lh_pending (Mỗi khách hàng chỉ có tối đa 1 lịch hẹn PENDING)
-            // Nếu đã có lịch hẹn PENDING, tự động cập nhật thông tin mới thay vì tạo trùng gây lỗi CSDL
-            final Long customerId = customer.getId();
-            LichHenLaiThu existingPending = lichHenLaiThuRepository.findAll().stream()
-                    .filter(lh -> lh.getNguoiDung() != null && lh.getNguoiDung().getId().equals(customerId)
-                            && lh.getTrangThai() == TrangThaiLichHen.PENDING)
-                    .findFirst()
-                    .orElse(null);
-
-            LichHenLaiThu booking;
-            if (existingPending != null) {
-                log.info("[Spring AI Tool] Khách hàng ID={} đã có lịch hẹn PENDING ID={}, cập nhật thông tin mới",
-                        customer.getId(), existingPending.getId());
-                existingPending.setPhienBanXe(matchedCar);
-                existingPending.setShowroom(matchedShowroom);
-                existingPending.setThoiGianHen(bookingDateTime);
-                existingPending.setNgayTao(ngayTao);
-                existingPending.setDiaDiemLaiThu(matchedShowroom != null ? matchedShowroom.getTenShowroom() : "Showroom AutoHub");
-                existingPending.setHoTenKhach(hoTenKhach != null ? hoTenKhach : customer.getHoTen());
-                existingPending.setSoDienThoaiKhach(soDienThoai != null ? soDienThoai : customer.getSoDienThoai());
-                existingPending.setGhiChu(note != null ? note : "Cập nhật lịch hẹn lái thử qua Trợ lý AI AutoHub");
-                booking = existingPending;
-            } else {
-                booking = LichHenLaiThu.builder()
-                        .nguoiDung(customer)
-                        .phienBanXe(matchedCar)
-                        .showroom(matchedShowroom)
-                        .thoiGianHen(bookingDateTime)
-                        .thoiLuongPhut(45)
-                        .diaDiemLaiThu(matchedShowroom != null ? matchedShowroom.getTenShowroom() : "Showroom AutoHub")
-                        .hoTenKhach(hoTenKhach != null ? hoTenKhach : customer.getHoTen())
-                        .soDienThoaiKhach(soDienThoai != null ? soDienThoai : customer.getSoDienThoai())
-                        .camKetGPLX(true)
-                        .trangThai(TrangThaiLichHen.PENDING)
-                        .ghiChu(note != null ? note : "Đăng ký tự động qua Trợ lý AI AutoHub")
-                        .ngayTao(ngayTao)
+            if (matchedShowroom == null) {
+                return BookingResult.builder()
+                        .success(false)
+                        .message("Không tìm thấy showroom đang hoạt động phù hợp với yêu cầu: " + showroomKeyword)
                         .build();
             }
+
+            // 3. Parse requested appointment datetime
+            LocalDateTime bookingDateTime = parseBookingDateTime(appointmentTime);
+
+            // 4. Identify authenticated customer first, or match by phone number (never fall back to an arbitrary account)
+            NguoiDung customer = currentUserResolver != null ? currentUserResolver.findAuthenticatedUserOrNull() : null;
+            String normalizedPhoneInput = soDienThoai != null ? soDienThoai.replaceAll("\\s+", "") : "";
+            if (customer == null && !normalizedPhoneInput.isBlank()) {
+                customer = nguoiDungRepository.findBySoDienThoai(normalizedPhoneInput).orElse(null);
+            }
+            if (customer == null) {
+                return BookingResult.builder()
+                        .success(false)
+                        .message("Quý khách vui lòng đăng nhập tài khoản thành viên AutoHub (hoặc cung cấp số điện thoại đã đăng ký) để đặt lịch hẹn lái thử.")
+                        .build();
+            }
+
+            String phoneToValidate = !normalizedPhoneInput.isBlank() ? normalizedPhoneInput : customer.getSoDienThoai();
+            String diaDiem = matchedShowroom.getTenShowroom();
+
+            // 5. Enforce unified business rules (24h, showroom hours, UX_lh_pending, user overlap, phone overlap, showroom/demo capacity)
+            TestDriveBookingService.BookingValidationResult validation = testDriveBookingService.validateNewBooking(
+                    customer, matchedCar, matchedShowroom, bookingDateTime, true, phoneToValidate, diaDiem
+            );
+            if (!validation.isValid()) {
+                return BookingResult.builder()
+                        .success(false)
+                        .message(validation.getErrorMessage())
+                        .build();
+            }
+
+            LichHenLaiThu booking = LichHenLaiThu.builder()
+                    .nguoiDung(customer)
+                    .phienBanXe(matchedCar)
+                    .showroom(matchedShowroom)
+                    .thoiGianHen(bookingDateTime)
+                    .thoiLuongPhut(TestDriveBookingService.DEFAULT_DURATION_MINUTES)
+                    .diaDiemLaiThu(diaDiem)
+                    .hoTenKhach(hoTenKhach != null && !hoTenKhach.isBlank() ? hoTenKhach.trim() : customer.getHoTen())
+                    .soDienThoaiKhach(validation.getNormalizedPhone())
+                    .camKetGPLX(true)
+                    .trangThai(TrangThaiLichHen.PENDING)
+                    .ghiChu(note != null && !note.isBlank() ? note : "Đăng ký tự động qua Trợ lý AI AutoHub")
+                    .ngayTao(LocalDateTime.now())
+                    .build();
 
             LichHenLaiThu saved = lichHenLaiThuRepository.save(booking);
             log.info("[Spring AI Tool] Đăng ký lịch lái thử thành công! ID={}", saved.getId());
@@ -164,8 +169,8 @@ public class BookTestDriveTool {
                     .tenKhachHang(booking.getHoTenKhach())
                     .soDienThoai(booking.getSoDienThoaiKhach())
                     .tenXe(matchedCar.getTenPhienBan())
-                    .tenShowroom(matchedShowroom != null ? matchedShowroom.getTenShowroom() : "Showroom AutoHub")
-                    .diaChiShowroom(matchedShowroom != null ? matchedShowroom.getDiaChi() : "Hệ thống Showroom AutoHub")
+                    .tenShowroom(matchedShowroom.getTenShowroom())
+                    .diaChiShowroom(matchedShowroom.getDiaChi())
                     .thoiGianHen(bookingDateTime.format(dtf))
                     .trangThai("PENDING (Chờ nhân viên showroom xếp xe demo)")
                     .build();
@@ -208,29 +213,27 @@ public class BookTestDriveTool {
                 targetDate = LocalDate.now().with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.SUNDAY));
             }
 
-            // 2. Phân giải giờ (10 giờ, 10h, 10:00, 14h, 9h sáng...)
+            // 2. Phân giải giờ (10 giờ, 10h, 10:00, 14h, 9h sáng, 23h...)
             Matcher mHourMin = Pattern.compile("(\\d{1,2})[h:](\\d{2})").matcher(lower);
             if (mHourMin.find()) {
-                hour = Integer.parseInt(mHourMin.group(1));
-                minute = Integer.parseInt(mHourMin.group(2));
+                int parsedHour = Integer.parseInt(mHourMin.group(1));
+                int parsedMin = Integer.parseInt(mHourMin.group(2));
+                if (parsedHour >= 0 && parsedHour <= 23 && parsedMin >= 0 && parsedMin <= 59) {
+                    hour = parsedHour;
+                    minute = parsedMin;
+                }
             } else {
-                Matcher mHour = Pattern.compile("(\\d{1,2})\\s*(giờ|h|am|pm)?").matcher(lower);
-                while (mHour.find()) {
+                Matcher mHour = Pattern.compile("(\\d{1,2})\\s*(giờ|h|am|pm)").matcher(lower);
+                if (mHour.find()) {
                     int val = Integer.parseInt(mHour.group(1));
-                    // Chỉ lấy giá trị giờ hợp lệ (1-23), tránh nhầm với ngày hoặc số điện thoại
-                    if (val >= 7 && val <= 20) {
+                    if (val >= 0 && val <= 23) {
                         hour = val;
-                        break;
                     }
                 }
-                if ((lower.contains("chiều") || lower.contains("pm")) && hour < 12) {
+                if ((lower.contains("chiều") || lower.contains("tối") || lower.contains("pm")) && hour < 12) {
                     hour += 12;
                 }
             }
-        }
-
-        if (hour < 8 || hour > 18) {
-            hour = 10; // Giờ mở cửa showroom tiêu chuẩn 8h - 18h
         }
 
         return targetDate.atTime(hour, minute);

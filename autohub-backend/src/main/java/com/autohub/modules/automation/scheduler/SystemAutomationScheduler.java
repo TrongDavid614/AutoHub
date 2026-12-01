@@ -169,6 +169,29 @@ public class SystemAutomationScheduler {
             }
         }
 
+        // Also expire CONFIRMED bookings that are overdue by more than 2 hours (customer no-show) and release demo car
+        LocalDateTime noShowCutoff = LocalDateTime.now().minusHours(2);
+        List<LichHenLaiThu> overdueConfirmed = lichHenLaiThuRepository
+                .findByTrangThaiAndThoiGianHenBefore(TrangThaiLichHen.CONFIRMED, noShowCutoff);
+        for (LichHenLaiThu overdue : overdueConfirmed) {
+            try {
+                overdue.setTrangThai(TrangThaiLichHen.EXPIRED);
+                String note = "[Hệ thống tự động đóng ca]: Quá giờ hẹn hơn 2 giờ chưa hoàn tất trải nghiệm.";
+                overdue.setGhiChu(overdue.getGhiChu() != null ? note + " " + overdue.getGhiChu() : note);
+                if (overdue.getXeDemo() != null) {
+                    XeDemo demo = overdue.getXeDemo();
+                    if (demo.getTrangThai() == TrangThaiXeDemo.DANG_CHAY_THU) {
+                        demo.setTrangThai(TrangThaiXeDemo.SAN_SANG);
+                        xeDemoRepository.save(demo);
+                    }
+                }
+                lichHenLaiThuRepository.save(overdue);
+                cancelledCount++;
+            } catch (Exception ex) {
+                log.error("[UC35] Lỗi khi đóng ca quá hạn #{}: {}", overdue.getId(), ex.getMessage(), ex);
+            }
+        }
+
         return cancelledCount;
     }
 

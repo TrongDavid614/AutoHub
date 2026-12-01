@@ -42,7 +42,7 @@ public class AdminDashboardService {
     private final PhienBanXeRepository phienBanXeRepository;
     private final NhatKyTuVanRepository nhatKyTuVanRepository;
 
-    @Value("${spring.ai.openai.chat.options.model:${AI_MODEL:gemini-3.5-flash}}")
+    @Value("${spring.ai.openai.chat.options.model:${AI_MODEL:gemini-2.5-flash}}")
     private String aiModel;
 
     @Value("${spring.ai.openai.base-url:${AI_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai}}")
@@ -438,7 +438,7 @@ public class AdminDashboardService {
         Double avgLatency = nhatKyTuVanRepository != null ? nhatKyTuVanRepository.getAverageResponseTimeMs() : null;
         int realLatencyMs = avgLatency != null && avgLatency > 0 ? (int) Math.round(avgLatency) : 185;
 
-        String modelName = (aiModel != null ? aiModel : "gemini-3.5-flash") + " (Google Gemini)";
+        String modelName = (aiModel != null ? aiModel : "gemini-2.5-flash") + " (Google Gemini)";
         String endpoint = aiBaseUrl != null ? aiBaseUrl.replace("https://", "") : "generativelanguage.googleapis.com/v1beta/openai";
 
         AiEngineStatusDto.OpenRouterStatusDto openRouterStatus = AiEngineStatusDto.OpenRouterStatusDto.builder()

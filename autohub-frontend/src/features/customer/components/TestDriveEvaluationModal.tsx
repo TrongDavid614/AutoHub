@@ -36,15 +36,17 @@ export const TestDriveEvaluationModal: React.FC<TestDriveEvaluationModalProps> =
             <div className="font-bold text-accent-primary">
               {evaluation.carModelName} - {evaluation.carVariant}
             </div>
-            <div className="text-text-secondary font-mono">Xe Demo: {evaluation.demoCarPlate}</div>
+            <div className="text-text-secondary font-mono">
+              Xe Demo: {evaluation.demoCarPlate || 'Chưa ghi nhận biển số'}
+            </div>
           </div>
 
           <div className="p-3 rounded bg-canvas-deep border border-surface-highlight space-y-1">
             <div className="text-text-muted">
-              Ghi chú của chuyên viên kỹ thuật ({evaluation.consultantName}):
+              Ghi chú của chuyên viên kỹ thuật ({evaluation.consultantName || 'Showroom AutoHub'}):
             </div>
             <p className="text-text-primary italic leading-relaxed">
-              "{evaluation.evaluationNote}"
+              &ldquo;{evaluation.evaluationNote || 'Không có ghi chú thêm'}&rdquo;
             </p>
           </div>
         </div>

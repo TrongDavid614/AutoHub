@@ -1,90 +1,11 @@
 import React, { useMemo, useEffect } from 'react';
 import { Clock, Info, Check } from 'lucide-react';
-
-export interface DateItem {
-  id: string; // YYYY-MM-DD
-  dayLabel: string;
-  dateStr: string;
-  badge?: string;
-  badgeVariant?: 'primary' | 'emerald' | 'amber';
-}
-
-export interface TimeSlotItem {
-  id: string;
-  timeRange: string;
-  isBooked?: boolean;
-  isUnder24h?: boolean;
-}
-
-export const BASE_TIME_SLOTS: string[] = [
-  '09:00 - 10:00',
-  '10:30 - 11:30',
-  '11:30 - 12:30',
-  '14:00 - 15:00',
-  '15:30 - 16:30',
-  '17:00 - 18:00',
-];
-
-export function isSlotAvailable24h(dateStr: string, slotStr: string): boolean {
-  try {
-    const startTime = slotStr.split(' - ')[0] || '09:00';
-    const slotDate = new Date(`${dateStr}T${startTime}:00`);
-    const now = new Date();
-    // Bắt buộc cách thời điểm hiện tại tối thiểu 24 giờ + 5 phút theo quy định hệ thống CK_lh_24h
-    return slotDate.getTime() >= now.getTime() + 24 * 60 * 60 * 1000 + 5 * 60 * 1000;
-  } catch {
-    return false;
-  }
-}
-
-export function generateUpcomingDates(): DateItem[] {
-  const dates: DateItem[] = [];
-  const dayNames = ['CHỦ NHẬT', 'THỨ HAI', 'THỨ BA', 'THỨ TƯ', 'THỨ NĂM', 'THỨ SÁU', 'THỨ BẢY'];
-
-  const now = new Date();
-
-  // Kiểm tra xem ngày mai có khung giờ nào còn đủ 24h không (khung giờ muộn nhất 17:00)
-  const tomorrowLatest = new Date(now);
-  tomorrowLatest.setDate(tomorrowLatest.getDate() + 1);
-  tomorrowLatest.setHours(17, 0, 0, 0);
-
-  // Nếu ngày mai không còn khung giờ nào đủ 24h, bắt đầu từ ngày mốt (offset 2)
-  const startOffset = tomorrowLatest.getTime() >= now.getTime() + 24 * 60 * 60 * 1000 ? 1 : 2;
-
-  for (let i = 0; i < 6; i++) {
-    const offset = startOffset + i;
-    const d = new Date(now);
-    d.setDate(d.getDate() + offset);
-
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    const isoDate = `${year}-${month}-${day}`;
-    const dateStr = `${day}/${month}`;
-    const dayLabel = offset === 1 ? 'NGÀY MAI' : offset === 2 ? (startOffset === 2 ? 'GẦN NHẤT (>=24H)' : dayNames[d.getDay()]) : dayNames[d.getDay()];
-
-    dates.push({
-      id: isoDate,
-      dayLabel,
-      dateStr,
-      badge: i === 0 ? 'Khuyên dùng' : i === 1 ? 'Còn chỗ' : undefined,
-      badgeVariant: i === 0 ? 'primary' : 'emerald',
-    });
-  }
-  return dates;
-}
-
-export function getFirstValidBookingDateAndSlot(bookedSlots: string[] = []): { date: string; slot: string } {
-  const dates = generateUpcomingDates();
-  for (const d of dates) {
-    for (const slot of BASE_TIME_SLOTS) {
-      if (isSlotAvailable24h(d.id, slot) && !bookedSlots.includes(slot)) {
-        return { date: d.id, slot };
-      }
-    }
-  }
-  return { date: dates[0]?.id || '2026-11-12', slot: '09:00 - 10:00' };
-}
+import {
+  BASE_TIME_SLOTS,
+  generateUpcomingDates,
+  isSlotAvailable24h,
+  isSlotWithinShowroomHours,
+} from '@/features/customer/utils/testDriveSchedule';
 
 interface DateTimeSelectorProps {
   selectedDate: string;
@@ -92,6 +13,9 @@ interface DateTimeSelectorProps {
   selectedSlot: string;
   onSelectSlot: (slot: string) => void;
   bookedSlots?: string[];
+  openTime?: string;
+  closeTime?: string;
+  isLoadingSlots?: boolean;
 }
 
 export const DateTimeSelector: React.FC<DateTimeSelectorProps> = ({
@@ -100,6 +24,9 @@ export const DateTimeSelector: React.FC<DateTimeSelectorProps> = ({
   selectedSlot,
   onSelectSlot,
   bookedSlots = [],
+  openTime = '08:00',
+  closeTime = '18:00',
+  isLoadingSlots = false,
 }) => {
   const availableDates = useMemo(() => generateUpcomingDates(), []);
 
@@ -107,21 +34,29 @@ export const DateTimeSelector: React.FC<DateTimeSelectorProps> = ({
     return BASE_TIME_SLOTS.map((slotRange) => {
       const isBooked = bookedSlots.includes(slotRange);
       const isUnder24h = !isSlotAvailable24h(selectedDate, slotRange);
+      const isOutsideHours = !isSlotWithinShowroomHours(slotRange, openTime, closeTime);
       return {
         id: slotRange,
         timeRange: slotRange,
         isBooked,
         isUnder24h,
+        isOutsideHours,
       };
     });
-  }, [bookedSlots, selectedDate]);
+  }, [bookedSlots, selectedDate, openTime, closeTime]);
 
-  // Tự động chuyển slot hợp lệ nếu slot hiện tại bị khóa (do trùng lịch hoặc dưới 24h)
   useEffect(() => {
     const currentSlotObj = timeSlots.find((s) => s.id === selectedSlot);
-    if (!currentSlotObj || currentSlotObj.isBooked || currentSlotObj.isUnder24h) {
-      const firstValid = timeSlots.find((s) => !s.isBooked && !s.isUnder24h);
-      if (firstValid) {
+    if (
+      !currentSlotObj ||
+      currentSlotObj.isBooked ||
+      currentSlotObj.isUnder24h ||
+      currentSlotObj.isOutsideHours
+    ) {
+      const firstValid = timeSlots.find(
+        (s) => !s.isBooked && !s.isUnder24h && !s.isOutsideHours
+      );
+      if (firstValid && firstValid.id !== selectedSlot) {
         onSelectSlot(firstValid.id);
       }
     }
@@ -193,18 +128,37 @@ export const DateTimeSelector: React.FC<DateTimeSelectorProps> = ({
 
       {/* 2. Time Slots Grid */}
       <div className="space-y-2 pt-1">
-        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-text-muted block">
-          CHỌN KHUNG GIỜ LÁI THỬ
-        </span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-text-muted block">
+            CHỌN KHUNG GIỜ LÁI THỬ (GIỜ SHOWROOM: {openTime} - {closeTime})
+          </span>
+          {isLoadingSlots && (
+            <span className="text-[10px] font-mono text-accent-primary">
+              Đang kiểm tra lịch trống...
+            </span>
+          )}
+        </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           {timeSlots.map((slot) => {
             const isSelected = selectedSlot === slot.id;
-            const isDisabled = slot.isBooked || slot.isUnder24h;
+            const isDisabled = slot.isBooked || slot.isUnder24h || slot.isOutsideHours || isLoadingSlots;
 
             if (isDisabled) {
-              const label = slot.isBooked ? 'ĐÃ KÍN' : '< 24H';
-              const tooltip = slot.isBooked ? 'Khung giờ này đã có khách đăng ký' : 'Cần đặt trước ít nhất 24 giờ';
+              const label = isLoadingSlots
+                ? 'KIỂM TRA'
+                : slot.isBooked
+                ? 'ĐÃ KÍN'
+                : slot.isOutsideHours
+                ? 'NGOÀI GIỜ'
+                : '< 24H';
+              const tooltip = isLoadingSlots
+                ? 'Đang kiểm tra khung giờ trống'
+                : slot.isBooked
+                ? 'Khung giờ này đã kín suất tại Showroom hoặc bạn đã có lịch trùng'
+                : slot.isOutsideHours
+                ? `Ngoài giờ hoạt động của Showroom (${openTime} - ${closeTime})`
+                : 'Cần đặt trước ít nhất 24 giờ';
               return (
                 <div
                   key={slot.id}

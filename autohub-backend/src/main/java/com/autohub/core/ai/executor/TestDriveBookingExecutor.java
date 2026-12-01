@@ -95,6 +95,26 @@ public class TestDriveBookingExecutor implements AiIntentExecutor {
                                 "Kiểm tra tồn kho xe có sẵn giao ngay"))
                         .build();
             }
+
+            String failureText = String.format(
+                    """
+                            ⚠️ **CHƯA THỂ ĐẶT LỊCH HẸN LÁI THỬ**
+
+                            %s
+
+                            Quý khách vui lòng điều chỉnh khung giờ, showroom hoặc kiểm tra lịch hẹn hiện tại trong mục **Lịch hẹn lái thử** để đặt lại nhé!
+                            """.trim(),
+                    result.getMessage() != null ? result.getMessage() : "Không thể khởi tạo lịch hẹn do trùng lịch hoặc vi phạm quy chế."
+            );
+            return AiExecutionResult.builder()
+                    .aiAnswerText(failureText)
+                    .uiBlockType("NONE")
+                    .recommendedVehicle(null)
+                    .suggestedPrompts(List.of(
+                            "Đặt lịch lái thử lúc 09:00 ngày mốt tại Showroom TP.HCM",
+                            "Đặt lịch lái thử lúc 14:00 ngày mốt tại Showroom Hà Nội",
+                            "Xem chính sách đặt cọc giữ xe 72h"))
+                    .build();
         }
 
         // =========================================================================

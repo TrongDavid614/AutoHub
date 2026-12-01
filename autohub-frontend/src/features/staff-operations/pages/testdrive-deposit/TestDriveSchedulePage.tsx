@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Search,
   Star,
@@ -13,11 +13,39 @@ import { staffService } from '@/features/staff-operations/services/staff.service
 import type { DemoCarOption, StaffTestDriveBooking } from '@/types/staff.types';
 import { cn } from '@/lib/utils';
 
+type StaffBookingFilter = 'ALL' | 'PENDING' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
+
+const STATUS_BADGE_MAP: Record<
+  StaffTestDriveBooking['status'],
+  { label: string; className: string }
+> = {
+  PENDING: {
+    label: 'CHỜ DUYỆT',
+    className: 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border-amber-200',
+  },
+  CONFIRMED: {
+    label: 'ĐÃ LÊN LỊCH',
+    className: 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border-blue-200',
+  },
+  COMPLETED: {
+    label: 'HOÀN TẤT',
+    className: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border-emerald-200',
+  },
+  CANCELLED: {
+    label: 'ĐÃ HỦY',
+    className: 'bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 border-red-200',
+  },
+  EXPIRED: {
+    label: 'HẾT HẠN',
+    className: 'bg-slate-100 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-slate-300',
+  },
+};
+
 export const TestDriveSchedulePage: React.FC = () => {
   const { isDarkMode } = useAdminTheme();
   const [viewMode, setViewMode] = useState<'table' | 'timeline'>('table');
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'CONFIRMED' | 'COMPLETED'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<StaffBookingFilter>('ALL');
   const [bookings, setBookings] = useState<StaffTestDriveBooking[]>([]);
   const [demoCars, setDemoCars] = useState<DemoCarOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -94,26 +122,61 @@ export const TestDriveSchedulePage: React.FC = () => {
     return matchStatus && matchSearch;
   });
 
+  const compatibleDemoCars = useMemo(() => {
+    if (!dispatchItem) return [];
+    return demoCars.filter((car) => {
+      const matchStatus = car.trangThai !== 'BAO_DUONG';
+      const matchShowroom = !dispatchItem.showroomId || !car.showroomId || car.showroomId === dispatchItem.showroomId;
+      const matchModel = !dispatchItem.phienBanId || !car.phienBanId || car.phienBanId === dispatchItem.phienBanId;
+      return matchStatus && matchShowroom && matchModel;
+    });
+  }, [demoCars, dispatchItem]);
+
+  const effectiveSelectedDemoPlate = useMemo(() => {
+    if (compatibleDemoCars.some((c) => c.bienSo === selectedDemoPlate)) {
+      return selectedDemoPlate;
+    }
+    return compatibleDemoCars[0]?.bienSo || '';
+  }, [compatibleDemoCars, selectedDemoPlate]);
+
   const handleConfirmDispatch = async () => {
     if (!dispatchItem) return;
-    if (!selectedDemoPlate || demoCars.length === 0) {
-      showToast('error', 'Không có xe Demo khả dụng để điều phối!');
+    if (!effectiveSelectedDemoPlate || compatibleDemoCars.length === 0) {
+      showToast('error', 'Không có xe Demo phù hợp tại Showroom này để điều phối!');
       return;
     }
     try {
-      await staffService.dispatchTestDrive(dispatchItem.id, selectedDemoPlate);
+      await staffService.dispatchTestDrive(dispatchItem.id, effectiveSelectedDemoPlate);
       setBookings((prev) =>
         prev.map((b) =>
           b.id === dispatchItem.id
-            ? { ...b, status: 'CONFIRMED' as const, assignedDemoPlate: selectedDemoPlate }
+            ? { ...b, status: 'CONFIRMED' as const, assignedDemoPlate: effectiveSelectedDemoPlate }
             : b
         )
       );
-      showToast('success', `Đã điều phối xe demo ${selectedDemoPlate} cho ca lái thử ${dispatchItem.bookingCode}!`);
+      showToast('success', `Đã điều phối xe demo ${effectiveSelectedDemoPlate} cho ca lái thử ${dispatchItem.bookingCode}!`);
       setDispatchItem(null);
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('Lỗi điều phối xe lái thử:', err);
-      showToast('error', 'Không thể điều phối xe demo. Vui lòng kiểm tra lại!');
+      const apiMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      showToast('error', apiMsg || 'Không thể điều phối xe demo. Vui lòng kiểm tra lại!');
+    }
+  };
+
+  const handleCancelBooking = async (booking: StaffTestDriveBooking) => {
+    if (!window.confirm(`Xác nhận hủy ca lái thử ${booking.bookingCode} của khách ${booking.customerName}?`)) {
+      return;
+    }
+    try {
+      await staffService.cancelTestDrive(booking.id, 'Nhân viên Showroom hủy lịch');
+      setBookings((prev) =>
+        prev.map((b) => (b.id === booking.id ? { ...b, status: 'CANCELLED' as const } : b))
+      );
+      showToast('success', `Đã hủy ca lái thử ${booking.bookingCode} và giải phóng xe Demo.`);
+    } catch (err: unknown) {
+      console.error('Lỗi hủy lịch hẹn lái thử:', err);
+      const apiMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      showToast('error', apiMsg || 'Không thể hủy ca lái thử. Vui lòng thử lại!');
     }
   };
 
@@ -219,8 +282,8 @@ export const TestDriveSchedulePage: React.FC = () => {
           />
         </div>
 
-        <div className="flex bg-slate-100 dark:bg-[#131B2E] p-1 rounded-xl border border-slate-200 dark:border-[#3E4850]/40 text-xs">
-          {(['ALL', 'PENDING', 'CONFIRMED', 'COMPLETED'] as const).map((tab) => (
+        <div className="flex flex-wrap bg-slate-100 dark:bg-[#131B2E] p-1 rounded-xl border border-slate-200 dark:border-[#3E4850]/40 text-xs">
+          {(['ALL', 'PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'EXPIRED'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
@@ -234,6 +297,8 @@ export const TestDriveSchedulePage: React.FC = () => {
               {tab === 'PENDING' && 'Chờ Duyệt'}
               {tab === 'CONFIRMED' && 'Đã Lên Lịch'}
               {tab === 'COMPLETED' && 'Đã Hoàn Tất'}
+              {tab === 'CANCELLED' && 'Đã Hủy'}
+              {tab === 'EXPIRED' && 'Hết Hạn'}
             </button>
           ))}
         </div>
@@ -260,6 +325,72 @@ export const TestDriveSchedulePage: React.FC = () => {
         <div className={cn('p-12 text-center rounded-xl border text-sm font-mono', isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40 text-slate-400' : 'bg-white border-slate-200 text-slate-500')}>
           Không tìm thấy ca lái thử nào trong cơ sở dữ liệu.
         </div>
+      ) : viewMode === 'timeline' ? (
+        <div className="space-y-3">
+          {filteredBookings.map((b) => {
+            const badge = STATUS_BADGE_MAP[b.status] ?? STATUS_BADGE_MAP.PENDING;
+            return (
+              <div
+                key={b.id}
+                className={cn(
+                  'p-4 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-4',
+                  isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40' : 'bg-white border-slate-200 shadow-xs'
+                )}
+              >
+                <div className="flex items-start gap-4">
+                  <div className="px-3 py-2 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-center shrink-0">
+                    <div className="text-xs font-mono font-bold text-blue-600 dark:text-[#89CEFF]">
+                      {b.scheduledTime || '-'}
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-500">{b.bookingCode}</div>
+                  </div>
+                  <div className="space-y-1 text-xs">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-sm">{b.customerName}</span>
+                      <span className="text-slate-400 font-mono">({b.phone})</span>
+                      <span className={cn('text-[10px] px-2 py-0.5 rounded font-bold uppercase border', badge.className)}>
+                        {badge.label}
+                      </span>
+                    </div>
+                    <div className="text-slate-500 dark:text-slate-300 font-medium">
+                      {b.carModel} • {b.pickupLocation || 'Showroom AutoHub'}
+                      {b.assignedDemoPlate ? ` • Xe Demo: ${b.assignedDemoPlate}` : ''}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {b.status === 'PENDING' && (
+                    <button
+                      type="button"
+                      onClick={() => setDispatchItem(b)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+                    >
+                      Điều Phối Xe
+                    </button>
+                  )}
+                  {b.status === 'CONFIRMED' && (
+                    <button
+                      type="button"
+                      onClick={() => setEvaluationItem(b)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                    >
+                      Đánh Giá Sau Lái
+                    </button>
+                  )}
+                  {(b.status === 'PENDING' || b.status === 'CONFIRMED') && (
+                    <button
+                      type="button"
+                      onClick={() => handleCancelBooking(b)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 cursor-pointer"
+                    >
+                      Hủy Lịch
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-[#3E4850]/40 shadow-xs">
           <table className="w-full text-left text-xs">
@@ -275,7 +406,9 @@ export const TestDriveSchedulePage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-[#3E4850]/30">
-              {filteredBookings.map((b) => (
+              {filteredBookings.map((b) => {
+                const badge = STATUS_BADGE_MAP[b.status] ?? STATUS_BADGE_MAP.PENDING;
+                return (
                 <tr key={b.id} className={cn('hover:bg-slate-50/50 dark:hover:bg-[#131B2E]/50 transition-colors', isDarkMode ? 'bg-[#0B1326]' : 'bg-white')}>
                   <td className="py-3.5 px-4 font-mono font-bold text-blue-600 dark:text-[#89CEFF]">
                     {b.bookingCode}
@@ -284,7 +417,10 @@ export const TestDriveSchedulePage: React.FC = () => {
                     <div className="font-semibold">{b.customerName}</div>
                     <div className="text-[11px] text-slate-400">{b.phone}</div>
                   </td>
-                  <td className="py-3.5 px-4 font-semibold">{b.carModel}</td>
+                  <td className="py-3.5 px-4">
+                    <div className="font-semibold">{b.carModel}</div>
+                    <div className="text-[11px] text-slate-400">{b.pickupLocation}</div>
+                  </td>
                   <td className="py-3.5 px-4 font-mono">{b.scheduledTime}</td>
                   <td className="py-3.5 px-4 font-mono">
                     {b.assignedDemoPlate ? (
@@ -299,12 +435,10 @@ export const TestDriveSchedulePage: React.FC = () => {
                     <span
                       className={cn(
                         'text-[10px] px-2 py-0.5 rounded font-bold uppercase border',
-                        b.status === 'PENDING' && 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border-amber-200',
-                        b.status === 'CONFIRMED' && 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border-blue-200',
-                        b.status === 'COMPLETED' && 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border-emerald-200'
+                        badge.className
                       )}
                     >
-                      {b.status === 'PENDING' ? 'CHỜ DUYỆT' : b.status === 'CONFIRMED' ? 'ĐÃ LÊN LỊCH' : 'HOÀN TẤT'}
+                      {badge.label}
                     </span>
                   </td>
                   <td className="py-3.5 px-4 text-right">
@@ -327,13 +461,23 @@ export const TestDriveSchedulePage: React.FC = () => {
                           Đánh Giá Sau Lái
                         </button>
                       )}
+                      {(b.status === 'PENDING' || b.status === 'CONFIRMED') && (
+                        <button
+                          type="button"
+                          onClick={() => handleCancelBooking(b)}
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 cursor-pointer"
+                        >
+                          Hủy
+                        </button>
+                      )}
                       {b.status === 'COMPLETED' && (
                         <span className="text-[11px] font-mono text-emerald-500 font-bold">Đã lưu PDI & ODO</span>
                       )}
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -353,20 +497,22 @@ export const TestDriveSchedulePage: React.FC = () => {
             </div>
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block text-slate-400 font-bold mb-1">Chọn biển số xe Demo từ Database:</label>
-                {demoCars.length === 0 ? (
+                <label className="block text-slate-400 font-bold mb-1">
+                  Chọn xe Demo phù hợp tại Showroom ({dispatchItem.carModel}):
+                </label>
+                {compatibleDemoCars.length === 0 ? (
                   <div className="p-3 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-300 text-xs">
-                    Không có xe Demo nào đang hoạt động trong cơ sở dữ liệu.
+                    Không có xe Demo phù hợp (đúng chi nhánh & phiên bản, không bảo dưỡng) cho ca lái thử này.
                   </div>
                 ) : (
                   <select
-                    value={selectedDemoPlate}
+                    value={effectiveSelectedDemoPlate}
                     onChange={(e) => setSelectedDemoPlate(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border text-xs bg-white dark:bg-[#131B2E] border-slate-200 dark:border-[#3E4850]"
                   >
-                    {demoCars.map((car) => (
+                    {compatibleDemoCars.map((car) => (
                       <option key={car.id} value={car.bienSo}>
-                        {car.bienSo} ({car.model}{car.showroom ? ` - ${car.showroom}` : ''})
+                        {car.bienSo} ({car.model}{car.showroom ? ` - ${car.showroom}` : ''} • {car.trangThai})
                       </option>
                     ))}
                   </select>
@@ -375,7 +521,7 @@ export const TestDriveSchedulePage: React.FC = () => {
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  disabled={!selectedDemoPlate}
+                  disabled={!effectiveSelectedDemoPlate}
                   onClick={handleConfirmDispatch}
                   className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer disabled:opacity-50"
                 >

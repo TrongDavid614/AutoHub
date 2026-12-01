@@ -3,6 +3,7 @@ package com.autohub.modules.staff.controller;
 import com.autohub.common.dto.ApiResponse;
 import com.autohub.core.engagement.entity.LichHenLaiThu;
 import com.autohub.core.engagement.repository.LichHenLaiThuRepository;
+import com.autohub.core.engagement.service.TestDriveBookingService;
 import com.autohub.core.enums.TrangThaiLichHen;
 import com.autohub.core.enums.TrangThaiXeDemo;
 import com.autohub.core.showroom.entity.XeDemo;
@@ -18,6 +19,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +49,8 @@ public class StaffTestDriveController {
                     .phone(b.getSoDienThoaiKhach() != null ? b.getSoDienThoaiKhach()
                             : (b.getNguoiDung() != null && b.getNguoiDung().getSoDienThoai() != null ? b.getNguoiDung().getSoDienThoai() : "-"))
                     .carModel(b.getPhienBanXe() != null ? b.getPhienBanXe().getTenPhienBan() : "Chưa chọn xe")
+                    .phienBanId(b.getPhienBanXe() != null ? b.getPhienBanXe().getId() : null)
+                    .showroomId(b.getShowroom() != null ? b.getShowroom().getId() : null)
                     .scheduledTime(b.getThoiGianHen() != null ? b.getThoiGianHen().format(fmt) : "-")
                     .pickupLocation(b.getDiaDiemLaiThu() != null ? b.getDiaDiemLaiThu()
                             : (b.getShowroom() != null ? b.getShowroom().getTenShowroom() : "Showroom AutoHub"))
@@ -74,6 +78,8 @@ public class StaffTestDriveController {
                     .bienSo(d.getBienSo())
                     .model(d.getPhienBanXe() != null ? d.getPhienBanXe().getTenPhienBan() : "Xe Demo AutoHub")
                     .showroom(d.getShowroom() != null ? d.getShowroom().getTenShowroom() : "")
+                    .showroomId(d.getShowroom() != null ? d.getShowroom().getId() : null)
+                    .phienBanId(d.getPhienBanXe() != null ? d.getPhienBanXe().getId() : null)
                     .trangThai(d.getTrangThai() != null ? d.getTrangThai().name() : TrangThaiXeDemo.SAN_SANG.name())
                     .build();
             result.add(item);
@@ -93,8 +99,8 @@ public class StaffTestDriveController {
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy lịch hẹn ID: " + id));
 
         // Kiểm tra Idempotency & trạng thái hợp lệ
-        if (b.getTrangThai() == TrangThaiLichHen.CANCELLED) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Không thể điều phối cho lịch hẹn đã bị hủy"));
+        if (b.getTrangThai() == TrangThaiLichHen.CANCELLED || b.getTrangThai() == TrangThaiLichHen.EXPIRED) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Không thể điều phối cho lịch hẹn đã hủy hoặc hết hạn"));
         }
         if (b.getTrangThai() == TrangThaiLichHen.COMPLETED) {
             return ResponseEntity.badRequest().body(ApiResponse.error("Lịch hẹn này đã hoàn tất trước đó"));
@@ -107,10 +113,51 @@ public class StaffTestDriveController {
             return ResponseEntity.badRequest().body(ApiResponse.error("Không tìm thấy xe Demo biển số: " + plate));
         }
 
-        // Kiểm tra xe Demo có đang ở trạng thái SAN_SANG không
-        if (matchedDemo.getTrangThai() != TrangThaiXeDemo.SAN_SANG
-                && (b.getXeDemo() == null || !b.getXeDemo().getId().equals(matchedDemo.getId()))) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Xe Demo biển số " + plate + " hiện không sẵn sàng (đang chạy thử hoặc đang bảo dưỡng)"));
+        if (!matchedDemo.isDangHoatDong() || matchedDemo.getTrangThai() == TrangThaiXeDemo.BAO_DUONG) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(
+                    "Xe Demo biển số " + plate + " hiện đang bảo dưỡng hoặc tạm ngưng hoạt động"
+            ));
+        }
+
+        // Kiểm tra xe Demo thuộc đúng Showroom của lịch hẹn
+        if (b.getShowroom() != null && matchedDemo.getShowroom() != null
+                && !b.getShowroom().getId().equals(matchedDemo.getShowroom().getId())) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(
+                    "Xe Demo " + plate + " thuộc " + matchedDemo.getShowroom().getTenShowroom()
+                            + ", không khớp showroom của lịch hẹn (" + b.getShowroom().getTenShowroom() + ")"
+            ));
+        }
+
+        // Kiểm tra xe Demo đúng phiên bản xe khách đã đăng ký
+        if (b.getPhienBanXe() != null && matchedDemo.getPhienBanXe() != null
+                && !b.getPhienBanXe().getId().equals(matchedDemo.getPhienBanXe().getId())) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(
+                    "Xe Demo " + plate + " là phiên bản " + matchedDemo.getPhienBanXe().getTenPhienBan()
+                            + ", không khớp mẫu xe khách đã đăng ký (" + b.getPhienBanXe().getTenPhienBan() + ")"
+            ));
+        }
+
+        // Kiểm tra xe Demo không bị trùng lịch với các ca CONFIRMED khác giao thời gian
+        if (b.getThoiGianHen() != null) {
+            LocalDateTime windowStart = b.getThoiGianHen().toLocalDate().atStartOfDay().minusHours(2);
+            LocalDateTime windowEnd = b.getThoiGianHen().toLocalDate().atTime(23, 59, 59).plusHours(2);
+            int targetDuration = TestDriveBookingService.resolveDuration(b);
+            boolean demoBusyInSlot = testDriveRepository
+                    .findByThoiGianHenBetweenAndTrangThaiIn(windowStart, windowEnd, List.of(TrangThaiLichHen.CONFIRMED))
+                    .stream()
+                    .filter(other -> !other.getId().equals(b.getId()))
+                    .filter(other -> other.getXeDemo() != null && matchedDemo.getId().equals(other.getXeDemo().getId()))
+                    .anyMatch(other -> TestDriveBookingService.isOverlapping(
+                            other.getThoiGianHen(),
+                            TestDriveBookingService.resolveDuration(other),
+                            b.getThoiGianHen(),
+                            targetDuration
+                    ));
+            if (demoBusyInSlot) {
+                return ResponseEntity.badRequest().body(ApiResponse.error(
+                        "Xe Demo biển số " + plate + " đã được điều phối cho một ca lái thử khác trùng khung giờ!"
+                ));
+            }
         }
 
         // Nếu lịch hẹn trước đó đã gán xe demo khác, hoàn trả trạng thái xe cũ về SAN_SANG
@@ -120,9 +167,16 @@ public class StaffTestDriveController {
             xeDemoRepository.save(oldDemo);
         }
 
-        // Cập nhật trạng thái xe Demo sang ĐANG_CHAY_THU
-        matchedDemo.setTrangThai(TrangThaiXeDemo.DANG_CHAY_THU);
-        xeDemoRepository.save(matchedDemo);
+        // Chỉ chuyển sang DANG_CHAY_THU nếu ca lái thử đang diễn ra trong khung giờ hiện tại; lịch tương lai giữ SAN_SANG để không khóa các khung giờ khác
+        LocalDateTime now = LocalDateTime.now();
+        int duration = TestDriveBookingService.resolveDuration(b);
+        boolean isCurrentlyActiveWindow = b.getThoiGianHen() != null
+                && !now.isBefore(b.getThoiGianHen().minusMinutes(30))
+                && now.isBefore(b.getThoiGianHen().plusMinutes(duration));
+        if (isCurrentlyActiveWindow) {
+            matchedDemo.setTrangThai(TrangThaiXeDemo.DANG_CHAY_THU);
+            xeDemoRepository.save(matchedDemo);
+        }
 
         b.setXeDemo(matchedDemo);
         b.setTrangThai(TrangThaiLichHen.CONFIRMED);

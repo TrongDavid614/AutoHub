@@ -1,6 +1,7 @@
 package com.autohub.modules.customer.controller;
 
 import com.autohub.common.dto.ApiResponse;
+import com.autohub.common.security.CurrentUserResolver;
 import com.autohub.common.util.PaymentSandboxHelper;
 import com.autohub.core.car.entity.HinhAnhXe;
 import com.autohub.core.car.entity.PhienBanXe;
@@ -19,8 +20,6 @@ import com.autohub.core.user.repository.NguoiDungRepository;
 import lombok.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -39,7 +38,7 @@ import java.util.stream.Collectors;
 public class CustomerDepositController {
 
     private final PhieuDatCocRepository depositRepository;
-    private final NguoiDungRepository nguoiDungRepository;
+    private final CurrentUserResolver currentUserResolver;
     private final TonKhoXeRepository tonKhoXeRepository;
     private final HinhAnhXeRepository hinhAnhXeRepository;
     private final PhienBanXeRepository phienBanXeRepository;
@@ -75,34 +74,10 @@ public class CustomerDepositController {
         private String document;
     }
 
-    private NguoiDung resolveCurrentUser(Long requestedCustomerId) {
-        try {
-            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-            if (auth != null && auth.isAuthenticated() && auth.getName() != null && !"anonymousUser".equals(auth.getName())) {
-                Optional<NguoiDung> byEmail = nguoiDungRepository.findByEmail(auth.getName());
-                if (byEmail.isPresent()) {
-                    return byEmail.get();
-                }
-            }
-        } catch (Exception ignored) {}
-
-        if (requestedCustomerId != null) {
-            return nguoiDungRepository.findById(requestedCustomerId).orElse(null);
-        }
-        return null;
-    }
-
     @GetMapping
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getMyDeposits(@RequestParam(required = false) Long customerId) {
-        NguoiDung user = resolveCurrentUser(customerId);
-        List<PhieuDatCoc> deposits;
-        if (user != null) {
-            deposits = depositRepository.findByNguoiDungId(user.getId());
-        } else if (customerId != null) {
-            deposits = depositRepository.findByNguoiDungId(customerId);
-        } else {
-            deposits = Collections.emptyList();
-        }
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
+        List<PhieuDatCoc> deposits = depositRepository.findByNguoiDungId(user.getId());
 
         List<Map<String, Object>> dtos = deposits.stream()
                 .map(this::mapDepositToDto)
@@ -112,18 +87,17 @@ public class CustomerDepositController {
 
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getDepositDetail(@PathVariable Long id) {
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
         PhieuDatCoc deposit = depositRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiếu cọc ID: " + id));
+        currentUserResolver.assertOwnerOrStaff(deposit.getNguoiDung(), user, "phiếu cọc");
         return ResponseEntity.ok(ApiResponse.ok(mapDepositToDto(deposit), "Lấy chi tiết phiếu cọc thành công"));
     }
 
     @PostMapping
     @Transactional
     public ResponseEntity<ApiResponse<Map<String, Object>>> createDeposit(@RequestBody CreateDepositRequestDto req) {
-        NguoiDung customer = resolveCurrentUser(req.getCustomerId());
-        if (customer == null) {
-            customer = nguoiDungRepository.findAll().stream().findFirst().orElse(null);
-        }
+        NguoiDung customer = currentUserResolver.requireAuthenticatedUser();
 
         TonKhoXe tonKho = null;
         if (req.getTonKhoId() != null) {
@@ -157,6 +131,18 @@ public class CustomerDepositController {
             tonKho = tonKhoXeRepository.findAll().stream().findFirst().orElse(null);
         }
 
+        String cccd = req.getSoCCCD() != null ? req.getSoCCCD().trim() : "";
+        if (cccd.isEmpty()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(
+                    "Vui lòng nhập số Căn cước công dân (CCCD) gồm đúng 12 chữ số để định danh phiếu đặt cọc."
+            ));
+        }
+        if (!cccd.matches("^[0-9]{12}$")) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(
+                    "Số Căn cước công dân (CCCD) không hợp lệ: bắt buộc phải gồm đúng 12 chữ số."
+            ));
+        }
+
         String maPhieu = "DEP-" + (System.currentTimeMillis() % 1000000);
         BigDecimal rawAmount = (req.getSoTienCoc() != null) ? req.getSoTienCoc() : BigDecimal.valueOf(20000000);
         LocalDateTime now = LocalDateTime.now();
@@ -167,7 +153,7 @@ public class CustomerDepositController {
                 .maPhieuCoc(maPhieu)
                 .nguoiDung(customer)
                 .tonKhoXe(tonKho)
-                .soCCCD(req.getSoCCCD() != null && !req.getSoCCCD().isBlank() ? req.getSoCCCD() : "001201009988")
+                .soCCCD(cccd)
                 .soTienCoc(rawAmount)
                 .ngayDatCoc(now)
                 .hanThanhToan(now.plusMinutes(15))
@@ -186,8 +172,10 @@ public class CustomerDepositController {
             @PathVariable Long id,
             @RequestBody(required = false) RefundRequestDto body
     ) {
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
         PhieuDatCoc deposit = depositRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiếu cọc ID: " + id));
+        currentUserResolver.assertOwnerOrStaff(deposit.getNguoiDung(), user, "phiếu cọc");
 
         deposit.setTrangThai(TrangThaiPhieuCoc.REFUND_REQUESTED);
         PhieuDatCoc saved = depositRepository.save(deposit);
@@ -304,8 +292,10 @@ public class CustomerDepositController {
 
     @GetMapping("/{id}/status")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getDepositStatus(@PathVariable Long id) {
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
         PhieuDatCoc deposit = depositRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiếu cọc ID: " + id));
+        currentUserResolver.assertOwnerOrStaff(deposit.getNguoiDung(), user, "phiếu cọc");
 
         Map<String, Object> statusMap = new HashMap<>();
         statusMap.put("id", deposit.getId());

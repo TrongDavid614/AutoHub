@@ -44,6 +44,14 @@ public class AiConfig {
                         5. Luôn phản hồi bằng Tiếng Việt chuẩn mực.
                         """;
 
+        public static String formatSenderTitle(String model) {
+                String resolved = (model != null && !model.isBlank()) ? model.trim() : "gemini-2.5-flash";
+                String readable = resolved.equalsIgnoreCase("gemini-2.5-flash")
+                                ? "2.5 Flash"
+                                : resolved;
+                return "AutoHub AI Specialist (Google Gemini " + readable + " & Spring AI)";
+        }
+
         /**
          * 1. Quản lý bộ nhớ hội thoại đa lượt (Multi-turn chat memory)
          * Lưu trữ các lượt hỏi-đáp trong bộ nhớ RAM theo conversationId

@@ -30,16 +30,16 @@ import type {
 
 const INITIAL_HEALTH: SystemMonitorHealth = {
   openRouter: {
-    model: 'deepseek/deepseek-chat (Active)',
+    model: 'gemini-2.5-flash (Google Gemini)',
     status: 'ONLINE',
-    apiEndpoint: 'openrouter.ai/api/v1',
+    apiEndpoint: 'generativelanguage.googleapis.com/v1beta/openai',
     responseTimeMs: 240,
-    contextWindow: '64k tokens (DeepSeek v3)',
+    contextWindow: '1M tokens (Google Gemini)',
     successRate: 99.8,
     lastChecked: 'Vừa xong',
   },
   vectorDb: {
-    engine: 'PostgreSQL pgvector / HNSW Vector Store',
+    engine: 'SimpleVectorStore (Gemini Embedding RAG)',
     status: 'CONNECTED',
     indexedEmbeddingsCount: 1250,
     queryLatencyMs: 18,
@@ -114,7 +114,7 @@ const INITIAL_LOGS: SystemAuditLog[] = [
     result: '200 OK (24ms)',
     status: 'SUCCESS',
     ipAddress: '127.0.0.1',
-    details: 'Query: "Điều kiện giải ngân hoàn cọc xe" | Model: deepseek/deepseek-chat | 2 sources retrieved',
+    details: 'Query: "Điều kiện giải ngân hoàn cọc xe" | Model: gemini-2.5-flash | 2 sources retrieved',
   },
   {
     id: 'LOG-1002',
@@ -261,7 +261,7 @@ export const SystemMonitorPage: React.FC = () => {
     setIsProbingAi(true);
     try {
       const res = await adminSystemMonitorService.probeOpenRouter();
-      showToast(`Ping OpenRouter AI thành công! Độ trễ đo được: ${res.responseTimeMs}ms`);
+      showToast(`Ping Google Gemini AI thành công! Độ trễ đo được: ${res.responseTimeMs}ms`);
       // Update local health with new probe
       setHealth((prev) => ({
         ...prev,
@@ -275,7 +275,7 @@ export const SystemMonitorPage: React.FC = () => {
       loadData(true);
     } catch (err) {
       console.error('Probe failed:', err);
-      showToast('Kiểm tra Ping OpenRouter API thất bại hoặc vượt quá thời gian chờ.', 'ERROR');
+      showToast('Kiểm tra Ping Google Gemini API thất bại hoặc vượt quá thời gian chờ.', 'ERROR');
     } finally {
       setIsProbingAi(false);
     }
@@ -414,7 +414,7 @@ export const SystemMonitorPage: React.FC = () => {
             Giám Sát Vận Hành, Nhật Ký Kiểm Toán & Cụm Trí Tuệ Nhân Tạo
           </h1>
           <p className={cn('text-xs mt-0.5 max-w-3xl', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
-            Theo dõi tình trạng kết nối OpenRouter AI Cloud (DeepSeek), Admin AI Copilot RAG, tiến trình Cron Job và nhật ký giao dịch SePay Webhook theo thời gian thực.
+            Theo dõi tình trạng kết nối Google Gemini AI (Spring AI), SimpleVectorStore RAG, tiến trình Cron Job và nhật ký giao dịch SePay Webhook theo thời gian thực.
           </p>
         </div>
 
@@ -466,7 +466,7 @@ export const SystemMonitorPage: React.FC = () => {
                 ? 'bg-[#171F33] text-[#89CEFF] border-[#89CEFF]/40 hover:border-[#89CEFF]'
                 : 'bg-sky-50 text-blue-700 border-sky-300 hover:bg-sky-100'
             )}
-            title="Gửi Ping Probe thực tế đo độ trễ OpenRouter AI"
+            title="Gửi Ping Probe thực tế đo độ trễ Google Gemini AI"
           >
             <Zap className={cn('w-3.5 h-3.5 text-amber-400', isProbingAi && 'animate-spin')} />
             <span>{isProbingAi ? 'Đang Ping...' : 'Kiểm Tra Ping AI'}</span>
@@ -500,7 +500,7 @@ export const SystemMonitorPage: React.FC = () => {
         >
           <div className="flex items-center justify-between">
             <span className={cn('text-xs font-mono', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
-              OpenRouter AI API
+              Google Gemini API
             </span>
             <div className="flex items-center gap-1.5">
               <span className="text-[10px] font-mono text-emerald-500 font-bold">ONLINE</span>

@@ -1,6 +1,7 @@
 package com.autohub.modules.customer.controller;
 
 import com.autohub.common.dto.ApiResponse;
+import com.autohub.common.security.CurrentUserResolver;
 import com.autohub.core.user.entity.NguoiDung;
 import com.autohub.core.user.repository.NguoiDungRepository;
 import lombok.Getter;
@@ -9,7 +10,6 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
@@ -32,6 +32,7 @@ import java.util.UUID;
 public class CustomerProfileController {
 
     private final NguoiDungRepository nguoiDungRepository;
+    private final CurrentUserResolver currentUserResolver;
     private final PasswordEncoder passwordEncoder;
 
     @Getter
@@ -61,31 +62,9 @@ public class CustomerProfileController {
         private String newPassword;
     }
 
-    private NguoiDung resolveUser(Long requestedCustomerId) {
-        var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.isAuthenticated() && auth.getName() != null && !"anonymousUser".equals(auth.getName())) {
-            var byEmail = nguoiDungRepository.findByEmail(auth.getName());
-            if (byEmail.isPresent()) {
-                return byEmail.get();
-            }
-        }
-        if (requestedCustomerId != null) {
-            var byId = nguoiDungRepository.findById(requestedCustomerId);
-            if (byId.isPresent()) {
-                return byId.get();
-            }
-        }
-        return nguoiDungRepository.findById(5L)
-                .orElseGet(() -> nguoiDungRepository.findAll().stream().findFirst().orElse(null));
-    }
-
     @GetMapping
     public ResponseEntity<ApiResponse<Map<String, Object>>> getProfile(@RequestParam(required = false) Long customerId) {
-        NguoiDung user = resolveUser(customerId);
-
-        if (user == null) {
-            return ResponseEntity.notFound().build();
-        }
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
 
         Map<String, Object> map = new HashMap<>();
         map.put("id", user.getId());
@@ -103,10 +82,7 @@ public class CustomerProfileController {
 
     @PutMapping
     public ResponseEntity<ApiResponse<Map<String, Object>>> updateProfile(@RequestBody UpdateProfileDto req) {
-        NguoiDung user = resolveUser(req.getCustomerId());
-        if (user == null) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Không tìm thấy thông tin tài khoản người dùng."));
-        }
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
 
         if (req.getFullName() != null && !req.getFullName().isBlank()) user.setHoTen(req.getFullName().trim());
         if (req.getPhoneNumber() != null && !req.getPhoneNumber().isBlank()) user.setSoDienThoai(req.getPhoneNumber().trim());
@@ -155,10 +131,7 @@ public class CustomerProfileController {
             return ResponseEntity.badRequest().body(ApiResponse.error("Chỉ chấp nhận file ảnh định dạng JPG, JPEG, PNG, WEBP, GIF."));
         }
 
-        NguoiDung user = resolveUser(customerId);
-        if (user == null) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Không tìm thấy thông tin tài khoản người dùng."));
-        }
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
 
         try {
             Path uploadDir = Paths.get("uploads", "avatars");
@@ -194,10 +167,7 @@ public class CustomerProfileController {
             return ResponseEntity.badRequest().body(ApiResponse.error("Đường dẫn ảnh đại diện quá dài (tối đa 500 ký tự)."));
         }
 
-        NguoiDung user = resolveUser(req.getCustomerId());
-        if (user == null) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Không tìm thấy thông tin người dùng."));
-        }
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
 
         user.setAnhDaiDien(req.getAvatarUrl().trim());
         nguoiDungRepository.save(user);
@@ -211,10 +181,7 @@ public class CustomerProfileController {
 
     @PutMapping("/password")
     public ResponseEntity<ApiResponse<Void>> changePassword(@RequestBody ChangePasswordDto req) {
-        NguoiDung user = resolveUser(req.getCustomerId());
-        if (user == null) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Không tìm thấy thông tin tài khoản người dùng."));
-        }
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
 
         if (req.getCurrentPassword() != null && !req.getCurrentPassword().isBlank() && user.getMatKhauBam() != null) {
             if (!passwordEncoder.matches(req.getCurrentPassword(), user.getMatKhauBam())) {

@@ -78,9 +78,14 @@ services:
       SERVER_SERVLET_CONTEXT_PATH: "/api"
       GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
       GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
-      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
-      OPENROUTER_DEFAULT_MODEL: "${OPENROUTER_DEFAULT_MODEL:-liquid/lfm-3-1.7b:free}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      AI_BASE_URL: "${AI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}"
+      AI_MODEL: "${AI_MODEL:-gemini-2.5-flash}"
+      JWT_SECRET: "${JWT_SECRET:-}"
+      SEPAY_API_TOKEN: "${SEPAY_API_TOKEN:-}"
       SEPAY_ACCOUNT_NUMBER: "${SEPAY_ACCOUNT_NUMBER:-962470372816614}"
+      SEPAY_BANK_NAME: "${SEPAY_BANK_NAME:-BIDV}"
+      SEPAY_SANDBOX_MODE: "${SEPAY_SANDBOX_MODE:-true}"
       JAVA_TOOL_OPTIONS: "-Xms128m -Xmx640m -XX:+UseG1GC"
     deploy:
       resources:

@@ -1,6 +1,7 @@
 package com.autohub.modules.customer.controller;
 
 import com.autohub.common.dto.ApiResponse;
+import com.autohub.common.security.CurrentUserResolver;
 import com.autohub.core.accessory.entity.ChiTietGioHang;
 import com.autohub.core.accessory.entity.ChiTietGioHangId;
 import com.autohub.core.accessory.entity.GioHang;
@@ -10,13 +11,10 @@ import com.autohub.core.accessory.repository.GioHangRepository;
 import com.autohub.core.accessory.repository.PhuKienRepository;
 import com.autohub.core.car.entity.DongXe;
 import com.autohub.core.user.entity.NguoiDung;
-import com.autohub.core.user.repository.NguoiDungRepository;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -33,7 +31,7 @@ public class CustomerCartController {
     private final GioHangRepository gioHangRepository;
     private final ChiTietGioHangRepository chiTietGioHangRepository;
     private final PhuKienRepository phuKienRepository;
-    private final NguoiDungRepository nguoiDungRepository;
+    private final CurrentUserResolver currentUserResolver;
 
     @Getter
     @Setter
@@ -64,22 +62,16 @@ public class CustomerCartController {
         private List<SyncCartItemDto> items;
     }
 
-    private NguoiDung resolveCurrentUser(Long requestedCustomerId) {
-        try {
-            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-            if (auth != null && auth.isAuthenticated() && auth.getName() != null && !"anonymousUser".equals(auth.getName())) {
-                Optional<NguoiDung> byEmail = nguoiDungRepository.findByEmail(auth.getName());
-                if (byEmail.isPresent()) {
-                    return byEmail.get();
-                }
-            }
-        } catch (Exception ignored) {}
+    @GetMapping
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getCart(
+            @RequestParam(required = false) Long customerId
+    ) {
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
 
-        if (requestedCustomerId != null) {
-            return nguoiDungRepository.findById(requestedCustomerId).orElse(null);
-        }
+        GioHang cart = getOrCreateCart(user);
+        List<ChiTietGioHang> items = chiTietGioHangRepository.findByGioHangId(cart.getId());
 
-        return null;
+        return ResponseEntity.ok(ApiResponse.ok(mapCartToDto(cart, items), "Lấy thông tin giỏ hàng thành công"));
     }
 
     private GioHang getOrCreateCart(NguoiDung user) {
@@ -91,21 +83,6 @@ public class CustomerCartController {
                             .build();
                     return gioHangRepository.save(newCart);
                 });
-    }
-
-    @GetMapping
-    public ResponseEntity<ApiResponse<Map<String, Object>>> getCart(
-            @RequestParam(required = false) Long customerId
-    ) {
-        NguoiDung user = resolveCurrentUser(customerId);
-        if (user == null) {
-            return ResponseEntity.ok(ApiResponse.ok(buildEmptyCartResponse(customerId), "Giỏ hàng trống"));
-        }
-
-        GioHang cart = getOrCreateCart(user);
-        List<ChiTietGioHang> items = chiTietGioHangRepository.findByGioHangId(cart.getId());
-
-        return ResponseEntity.ok(ApiResponse.ok(mapCartToDto(cart, items), "Lấy thông tin giỏ hàng thành công"));
     }
 
     @PostMapping("/items")
@@ -130,10 +107,7 @@ public class CustomerCartController {
             return ResponseEntity.badRequest().body(ApiResponse.error("Sản phẩm '" + pk.getTenPhuKien() + "' hiện đã hết hàng trong kho"));
         }
 
-        NguoiDung user = resolveCurrentUser(req.getCustomerId());
-        if (user == null) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Không tìm thấy thông tin người dùng"));
-        }
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
 
         GioHang cart = getOrCreateCart(user);
         ChiTietGioHangId id = new ChiTietGioHangId(cart.getId(), pk.getId());
@@ -176,10 +150,7 @@ public class CustomerCartController {
             @PathVariable Long accessoryId,
             @RequestBody UpdateQuantityRequest req
     ) {
-        NguoiDung user = resolveCurrentUser(req != null ? req.getCustomerId() : null);
-        if (user == null) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Không tìm thấy thông tin người dùng"));
-        }
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
 
         GioHang cart = getOrCreateCart(user);
         ChiTietGioHangId id = new ChiTietGioHangId(cart.getId(), accessoryId);
@@ -218,10 +189,7 @@ public class CustomerCartController {
             @PathVariable Long accessoryId,
             @RequestParam(required = false) Long customerId
     ) {
-        NguoiDung user = resolveCurrentUser(customerId);
-        if (user == null) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Không tìm thấy thông tin người dùng"));
-        }
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
 
         GioHang cart = getOrCreateCart(user);
         ChiTietGioHangId id = new ChiTietGioHangId(cart.getId(), accessoryId);
@@ -241,10 +209,7 @@ public class CustomerCartController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> clearCart(
             @RequestParam(required = false) Long customerId
     ) {
-        NguoiDung user = resolveCurrentUser(customerId);
-        if (user == null) {
-            return ResponseEntity.ok(ApiResponse.ok(buildEmptyCartResponse(customerId), "Đã làm trống giỏ hàng"));
-        }
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
 
         GioHang cart = getOrCreateCart(user);
         List<ChiTietGioHang> items = chiTietGioHangRepository.findByGioHangId(cart.getId());
@@ -262,10 +227,7 @@ public class CustomerCartController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> syncGuestCart(
             @RequestBody SyncCartRequest req
     ) {
-        NguoiDung user = resolveCurrentUser(req.getCustomerId());
-        if (user == null) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Không tìm thấy thông tin người dùng để đồng bộ"));
-        }
+        NguoiDung user = currentUserResolver.requireAuthenticatedUser();
 
         GioHang cart = getOrCreateCart(user);
 
