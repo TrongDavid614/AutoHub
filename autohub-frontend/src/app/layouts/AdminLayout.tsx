@@ -14,7 +14,6 @@ import {
   MessageSquareCheck,
   CalendarDays,
   Search,
-  Bell,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -23,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { Logo } from '@/components/Logo';
+import { NotificationBellDropdown, type SharedNotificationItem } from '@/components/NotificationBellDropdown';
 import { cn, formatCurrencyVND } from '@/lib/utils';
 import { AdminThemeProvider, useAdminTheme } from '@/context/AdminThemeContext';
 import { adminDashboardService } from '@/features/admin-portal/services/admin-dashboard.service';
@@ -41,11 +41,18 @@ interface NavGroup {
   items: NavItem[];
 }
 
-const formatCountdownShort = (seconds: number): string => {
-  if (seconds <= 0) return 'Đã quá hạn';
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  return `Còn ${h}g ${m}p`;
+const ADMIN_SEEN_STORAGE_KEY = 'autohub_admin_seen_notifications_v1';
+
+const loadAdminSeenIds = (): Set<string> => {
+  try {
+    const raw = window.localStorage.getItem(ADMIN_SEEN_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((item): item is string => typeof item === 'string'));
+  } catch {
+    return new Set();
+  }
 };
 
 const AdminLayoutContent: React.FC = () => {
@@ -59,7 +66,8 @@ const AdminLayoutContent: React.FC = () => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [urgentDeposits, setUrgentDeposits] = useState<UrgentDeposit[]>([]);
+  const [urgentDeposits, setUrgentDeposits] = useState<Array<UrgentDeposit & { dueAtIso: string }>>([]);
+  const [seenIds, setSeenIds] = useState<Set<string>>(() => loadAdminSeenIds());
 
   useEffect(() => {
     const controller = new AbortController();
@@ -67,7 +75,13 @@ const AdminLayoutContent: React.FC = () => {
       .getDashboardOverview(controller.signal)
       .then((overview) => {
         if (overview?.urgentDeposits) {
-          setUrgentDeposits(overview.urgentDeposits);
+          const fetchedAt = Date.now();
+          setUrgentDeposits(
+            overview.urgentDeposits.map((dep) => ({
+              ...dep,
+              dueAtIso: new Date(fetchedAt + dep.remainingSeconds * 1000).toISOString(),
+            }))
+          );
         }
       })
       .catch(() => {
@@ -75,6 +89,48 @@ const AdminLayoutContent: React.FC = () => {
       });
     return () => controller.abort();
   }, []);
+
+  const adminNotificationItems: SharedNotificationItem[] = useMemo(
+    () =>
+      urgentDeposits.map((dep) => ({
+        id: `ADMIN_DEPOSIT:${dep.id}`,
+        title: `Phiếu cọc ${dep.depositCode}`,
+        subtitle: `${dep.carModel} • ${formatCurrencyVND(dep.depositAmount)}`,
+        badgeLabel: dep.remainingSeconds <= 0 ? 'Đã quá hạn 72h' : 'Sắp hết hạn 72h',
+        priorityGroup: 'RED',
+        targetPath: `/admin/refund-approval?highlight=${dep.id}`,
+        dueAt: dep.dueAtIso,
+        overdue: dep.remainingSeconds <= 0,
+      })),
+    [urgentDeposits]
+  );
+
+  const persistAdminSeenIds = (next: Set<string>) => {
+    try {
+      window.localStorage.setItem(ADMIN_SEEN_STORAGE_KEY, JSON.stringify(Array.from(next).slice(-100)));
+    } catch {
+      // ignore storage quota
+    }
+  };
+
+  const handleMarkAdminSeen = (id: string) => {
+    setSeenIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      persistAdminSeenIds(next);
+      return next;
+    });
+  };
+
+  const handleMarkAllAdminSeen = () => {
+    const next = new Set(seenIds);
+    for (const item of adminNotificationItems) {
+      next.add(item.id);
+    }
+    setSeenIds(next);
+    persistAdminSeenIds(next);
+  };
 
   const navigationGroups: NavGroup[] = useMemo(
     () => [
@@ -262,72 +318,27 @@ const AdminLayoutContent: React.FC = () => {
               {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowNotifications(!showNotifications);
-                  setShowUserMenu(false);
-                }}
-                className="relative w-9 h-9 rounded-[var(--radius-sm)] border border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--text-secondary)] flex items-center justify-center transition-colors cursor-pointer"
-                title="Phiếu cọc cần theo dõi"
-                aria-label="Thông báo cọc xe"
-              >
-                <Bell className="w-4 h-4" />
-                {urgentDeposits.length > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--status-danger)] text-white text-[11px] font-semibold flex items-center justify-center tabular-nums">
-                    {urgentDeposits.length}
-                  </span>
-                )}
-              </button>
-
-              {showNotifications && (
-                <div className="absolute right-0 mt-2 w-80 bg-[var(--surface)] border border-[var(--line)] rounded-[var(--radius)] shadow-lg p-4 space-y-3 z-50 text-[13px] animate-fadeIn">
-                  <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
-                    <span className="font-semibold text-[var(--text)]">Phiếu cọc 72h sắp hết hạn</span>
-                    <span className="text-[12px] text-[var(--text-muted)] tabular-nums">
-                      {urgentDeposits.length} phiếu
-                    </span>
-                  </div>
-
-                  <div className="space-y-2 max-h-60 overflow-y-auto">
-                    {urgentDeposits.length > 0 ? (
-                      urgentDeposits.map((dep) => (
-                        <div
-                          key={dep.id}
-                          className="p-2.5 rounded-[var(--radius-sm)] border border-[var(--line)] bg-[var(--surface-subtle)] space-y-1"
-                        >
-                          <div className="flex items-center justify-between text-[13px]">
-                            <span className="font-semibold text-[var(--accent)] tabular-nums">{dep.depositCode}</span>
-                            <span className="text-[var(--status-danger)] font-medium text-[12px] tabular-nums">
-                              {formatCountdownShort(dep.remainingSeconds)}
-                            </span>
-                          </div>
-                          <div className="text-[13px] font-medium text-[var(--text)]">{dep.carModel}</div>
-                          <div className="text-[12px] text-[var(--text-muted)] tabular-nums">
-                            {formatCurrencyVND(dep.depositAmount)}
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="text-[13px] text-[var(--text-muted)] text-center py-3">
-                        Hiện không có phiếu cọc nào sắp hết hạn.
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="pt-2 border-t border-[var(--line)] text-center">
-                    <Link
-                      to="/admin/refund-approval"
-                      onClick={() => setShowNotifications(false)}
-                      className="text-[13px] font-medium text-[var(--accent)] hover:underline"
-                    >
-                      Xem hồ sơ hoàn cọc
-                    </Link>
-                  </div>
-                </div>
-              )}
-            </div>
+            <NotificationBellDropdown
+              title="Phiếu cọc 72h sắp hết hạn"
+              count={adminNotificationItems.length}
+              countSuffix="phiếu"
+              items={adminNotificationItems}
+              seenIds={seenIds}
+              isOpen={showNotifications}
+              onToggle={() => {
+                setShowNotifications(!showNotifications);
+                setShowUserMenu(false);
+              }}
+              onClose={() => setShowNotifications(false)}
+              onSelectItem={(item) => {
+                handleMarkAdminSeen(item.id);
+                navigate(item.targetPath);
+              }}
+              onMarkAllSeen={handleMarkAllAdminSeen}
+              emptyText="Hiện không có phiếu cọc nào sắp hết hạn."
+              footerLink={{ to: '/admin/refund-approval', label: 'Xem hồ sơ hoàn cọc' }}
+              ariaLabel="Thông báo cọc xe"
+            />
 
             <div className="relative">
               <button

@@ -128,3 +128,48 @@ export function getRemainingSeconds(
   if (targetMs === null) return fallbackDurationSeconds;
   return Math.max(0, Math.floor((targetMs - nowMs) / 1000));
 }
+
+/**
+ * Parse ISO-8601 or Vietnamese display timestamps (`dd/MM/yyyy HH:mm` / `dd/MM/yyyy`) into epoch milliseconds.
+ */
+export function parseSortableTimestampMs(...candidates: Array<string | null | undefined>): number {
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === '-') continue;
+
+    const dmYHm = trimmed.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (dmYHm) {
+      const [, dd, mm, yyyy, hh = '0', min = '0', sec = '0'] = dmYHm;
+      return new Date(
+        Number(yyyy),
+        Number(mm) - 1,
+        Number(dd),
+        Number(hh),
+        Number(min),
+        Number(sec)
+      ).getTime();
+    }
+
+    const isoMs = parseIsoTimestampMs(trimmed);
+    if (isoMs !== null) return isoMs;
+  }
+  return 0;
+}
+
+/**
+ * Deterministic newest-first comparator using timestamps with numeric `id` DESC tie-breaker.
+ */
+export function compareNewestDesc<T extends { id?: string | number | null }>(
+  a: T,
+  b: T,
+  getTimestamps: (item: T) => Array<string | null | undefined>
+): number {
+  const timeDiff =
+    parseSortableTimestampMs(...getTimestamps(b)) -
+    parseSortableTimestampMs(...getTimestamps(a));
+  if (timeDiff !== 0) return timeDiff;
+
+  const idDiff = Number(b.id ?? 0) - Number(a.id ?? 0);
+  return Number.isNaN(idDiff) ? 0 : idDiff;
+}
