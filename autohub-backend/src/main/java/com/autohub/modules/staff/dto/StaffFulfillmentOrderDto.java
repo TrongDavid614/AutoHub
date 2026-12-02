@@ -24,5 +24,6 @@ public class StaffFulfillmentOrderDto {
     private List<OrderItemDto> items;
     private String courier;
     private String trackingNumber;
+    private String shippedAt;
 }
 

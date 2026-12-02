@@ -198,6 +198,7 @@ export interface StaffFulfillmentOrder {
     price: number;
   }[];
   trackingNumber?: string;
+  shippedAt?: string;
   courier?: string;
 }
 
