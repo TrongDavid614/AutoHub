@@ -20,4 +20,5 @@ public interface DonHangPhuKienRepository extends JpaRepository<DonHangPhuKien, 
     List<DonHangPhuKien> findByTrangThaiInAndHanThanhToanBefore(List<TrangThaiDonHang> trangThais, LocalDateTime time);
     long countByTrangThai(TrangThaiDonHang trangThai);
     long countByTrangThaiIn(List<TrangThaiDonHang> trangThais);
+    boolean existsByMaVanDonIgnoreCaseAndIdNot(String maVanDon, Long id);
 }
