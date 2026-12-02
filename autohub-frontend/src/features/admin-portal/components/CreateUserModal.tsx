@@ -87,6 +87,9 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
         setSoDienThoai('');
         setSoCCCD('');
       }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Tạo tài khoản người dùng thất bại';
+      setValidationError(msg);
     } finally {
       setIsSubmitting(false);
     }

@@ -168,16 +168,10 @@ export const useAdminUsers = (): UseAdminUsersReturn => {
 
   const createUser = useCallback(
     async (payload: CreateStaffUserPayload): Promise<boolean> => {
-      try {
-        const created = await adminUserService.createStaffUser(payload);
-        setToastMessage(`Tạo tài khoản thành công cho nhân sự: ${created.hoTen} (${created.email})`);
-        await fetchData(0, pageSize);
-        return true;
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Tạo tài khoản người dùng thất bại';
-        setError(msg);
-        return false;
-      }
+      const created = await adminUserService.createStaffUser(payload);
+      setToastMessage(`Tạo tài khoản thành công cho nhân sự: ${created.hoTen} (${created.email})`);
+      await fetchData(0, pageSize);
+      return true;
     },
     [fetchData, pageSize]
   );
