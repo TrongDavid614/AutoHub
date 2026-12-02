@@ -22,10 +22,19 @@ axiosClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+interface ApiErrorBody {
+  message?: string;
+}
+
 axiosClient.interceptors.response.use(
   (response) => response.data,
-  async (error: AxiosError) => {
+  async (error: AxiosError<ApiErrorBody>) => {
     const status = error.response?.status;
+    const serverMessage = error.response?.data?.message;
+
+    if (typeof serverMessage === 'string' && serverMessage.trim().length > 0) {
+      error.message = serverMessage;
+    }
 
     if (status === 401) {
       console.warn('[HTTP 401] Unauthorized or token expired. Logging out.');
