@@ -47,7 +47,7 @@ public class StaffFulfillmentController {
 
         List<DonHangPhuKien> list = new ArrayList<>(orderRepository.findAll());
         list.sort(Comparator.comparing(
-                DonHangPhuKien::getNgayDat,
+                this::resolveSortTimestamp,
                 Comparator.nullsLast(Comparator.reverseOrder())
         ).thenComparing(DonHangPhuKien::getId, Comparator.reverseOrder()));
 
@@ -119,6 +119,7 @@ public class StaffFulfillmentController {
                     .items(items)
                     .courier(o.getDonViVanChuyen())
                     .trackingNumber(o.getMaVanDon())
+                    .shippedAt(o.getNgayGiaoHang() != null ? o.getNgayGiaoHang().format(fmt) : null)
                     .build();
 
             result.add(orderDto);
@@ -180,9 +181,16 @@ public class StaffFulfillmentController {
             return ResponseEntity.badRequest().body(ApiResponse.error("Vui lòng nhập mã vận đơn trước khi bàn giao vận chuyển"));
         }
 
+        String normalizedTracking = payload.getTrackingNumber().trim();
+        if (orderRepository.existsByMaVanDonIgnoreCaseAndIdNot(normalizedTracking, orderId)) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(
+                    "Mã vận đơn " + normalizedTracking + " đã được gán cho một đơn hàng khác. Vui lòng nhập mã vận đơn duy nhất."
+            ));
+        }
+
         order.setTrangThai(TrangThaiDonHang.SHIPPING);
         order.setDonViVanChuyen(payload.getCourier().trim());
-        order.setMaVanDon(payload.getTrackingNumber().trim());
+        order.setMaVanDon(normalizedTracking);
         order.setNgayGiaoHang(LocalDateTime.now());
         orderRepository.save(order);
 
@@ -190,6 +198,14 @@ public class StaffFulfillmentController {
                 "SHIPPED",
                 "Đã bàn giao đơn hàng " + order.getMaDonHang() + " cho bưu tá vận chuyển: " + payload.getCourier()
         ));
+    }
+
+    private LocalDateTime resolveSortTimestamp(DonHangPhuKien order) {
+        if ((order.getTrangThai() == TrangThaiDonHang.SHIPPING || order.getTrangThai() == TrangThaiDonHang.DELIVERED)
+                && order.getNgayGiaoHang() != null) {
+            return order.getNgayGiaoHang();
+        }
+        return order.getNgayDat();
     }
 
     private Long resolveStaffShowroomId(Authentication authentication) {

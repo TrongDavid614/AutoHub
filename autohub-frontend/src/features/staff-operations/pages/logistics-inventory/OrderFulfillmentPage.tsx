@@ -68,8 +68,19 @@ export const OrderFulfillmentPage: React.FC = () => {
     };
   }, []);
 
+  const parseVietnameseDateTime = (value?: string): number => {
+    if (!value || value === '-') return 0;
+    const match = value.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})$/);
+    if (match) {
+      const [, dd, mm, yyyy, hh, min] = match;
+      return new Date(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh), Number(min)).getTime();
+    }
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  };
+
   const filteredOrders = useMemo(() => {
-    return (orders ?? []).filter((order) => {
+    const filtered = (orders ?? []).filter((order) => {
       const matchTab = order.status === activeTab;
       const matchQuery =
         !searchQuery ||
@@ -83,6 +94,17 @@ export const OrderFulfillmentPage: React.FC = () => {
         );
       return matchTab && matchQuery;
     });
+
+    if (activeTab === 'SHIPPED') {
+      return [...filtered].sort((a, b) => {
+        const timeA = parseVietnameseDateTime(a.shippedAt || a.orderDate);
+        const timeB = parseVietnameseDateTime(b.shippedAt || b.orderDate);
+        if (timeB !== timeA) return timeB - timeA;
+        return Number(b.id) - Number(a.id);
+      });
+    }
+
+    return filtered;
   }, [orders, activeTab, searchQuery]);
 
   const counts = useMemo(() => {
@@ -111,14 +133,29 @@ export const OrderFulfillmentPage: React.FC = () => {
 
   const handleConfirmHandover = async () => {
     if (!selectedOrderForHandover || isSubmittingHandover) return;
-    if (!trackingNumber.trim()) {
+    const normalizedTracking = trackingNumber.trim();
+    if (!normalizedTracking) {
       showToast('Vui lòng nhập hoặc quét mã vận đơn (Waybill barcode)', 'error');
+      return;
+    }
+
+    const duplicatedOrder = (orders ?? []).find(
+      (o) =>
+        o.id !== selectedOrderForHandover.id &&
+        o.trackingNumber &&
+        o.trackingNumber.trim().toLowerCase() === normalizedTracking.toLowerCase()
+    );
+    if (duplicatedOrder) {
+      showToast(
+        `Mã vận đơn ${normalizedTracking} đã được sử dụng cho đơn ${duplicatedOrder.orderCode}. Vui lòng nhập mã khác.`,
+        'error'
+      );
       return;
     }
 
     setIsSubmittingHandover(true);
     try {
-      await staffService.handoverOrder(selectedOrderForHandover.id, courier, trackingNumber.trim());
+      await staffService.handoverOrder(selectedOrderForHandover.id, courier, normalizedTracking);
       const orderCode = selectedOrderForHandover.orderCode;
       setSelectedOrderForHandover(null);
       setTrackingNumber('');
@@ -339,6 +376,7 @@ export const OrderFulfillmentPage: React.FC = () => {
                     <div className="text-[11px] font-mono text-slate-400 text-right">
                       <div>Đã giao bưu tá: <span className="font-bold text-emerald-500">{order.courier || '-'}</span></div>
                       <div>Vận đơn: <span className="font-bold text-blue-500">{order.trackingNumber || '-'}</span></div>
+                      {order.shippedAt && <div>Bàn giao lúc: <span className="font-semibold">{order.shippedAt}</span></div>}
                     </div>
                   )}
                 </div>
