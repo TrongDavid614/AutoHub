@@ -18,7 +18,6 @@ import {
   ChevronRight,
   Sun,
   Moon,
-  MapPin,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { Logo } from '@/components/Logo';
@@ -239,11 +238,6 @@ const StaffLayoutContent: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         <header className="sticky top-0 h-16 px-6 bg-[var(--surface)] border-b border-[var(--line)] flex items-center justify-between flex-shrink-0 z-30">
           <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--surface-subtle)] border border-[var(--line)] text-[13px] text-[var(--text-secondary)]">
-              <MapPin className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-              <span>Showroom Sài Gòn – Q.7</span>
-            </div>
-
             <div className="relative w-64 md:w-80">
               <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
