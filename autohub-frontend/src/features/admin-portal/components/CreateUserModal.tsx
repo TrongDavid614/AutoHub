@@ -55,6 +55,16 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
       setValidationError('Mật khẩu tối thiểu phải từ 6 ký tự');
       return;
     }
+    const cleanPhone = soDienThoai.trim();
+    if (cleanPhone && !/^0[35789][0-9]{8}$/.test(cleanPhone)) {
+      setValidationError('Số điện thoại phải gồm đúng 10 chữ số (bắt đầu bằng 03, 05, 07, 08, 09)');
+      return;
+    }
+    const cleanCccd = soCCCD.trim();
+    if (cleanCccd && !/^[0-9]{12}$/.test(cleanCccd)) {
+      setValidationError('Số CCCD / Định danh phải gồm đúng 12 chữ số');
+      return;
+    }
 
     setIsSubmitting(true);
     try {

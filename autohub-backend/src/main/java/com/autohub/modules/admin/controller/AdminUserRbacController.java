@@ -173,7 +173,8 @@ public class AdminUserRbacController {
             @Valid @RequestBody CreateStaffUserRequest request
     ) {
         if (nguoiDungRepository.existsByEmail(request.getEmail().trim())) {
-            throw new RuntimeException("Email '" + request.getEmail().trim() + "' đã được sử dụng trong hệ thống!");
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error("Email '" + request.getEmail().trim() + "' đã được sử dụng trong hệ thống!"));
         }
 
         Showroom showroom = null;
@@ -182,12 +183,19 @@ public class AdminUserRbacController {
                     .orElse(null);
         }
 
+        String normalizedPhone = request.getSoDienThoai() != null && !request.getSoDienThoai().trim().isEmpty()
+                ? request.getSoDienThoai().trim()
+                : null;
+        String normalizedCccd = request.getSoCCCD() != null && !request.getSoCCCD().trim().isEmpty()
+                ? request.getSoCCCD().trim()
+                : null;
+
         NguoiDung newUser = NguoiDung.builder()
                 .hoTen(request.getHoTen().trim())
                 .email(request.getEmail().trim().toLowerCase())
                 .matKhauBam(passwordEncoder.encode(request.getPassword()))
-                .soDienThoai(request.getSoDienThoai() != null ? request.getSoDienThoai().trim() : null)
-                .soCCCD(request.getSoCCCD() != null ? request.getSoCCCD().trim() : null)
+                .soDienThoai(normalizedPhone)
+                .soCCCD(normalizedCccd)
                 .vaiTro(request.getVaiTro())
                 .trangThaiTaiKhoan(TrangThaiTaiKhoan.HOAT_DONG)
                 .showroom(showroom)
