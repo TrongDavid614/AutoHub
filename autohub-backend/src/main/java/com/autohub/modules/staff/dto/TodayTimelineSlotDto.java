@@ -18,5 +18,6 @@ public class TodayTimelineSlotDto {
     private String customerPhone;
     private String staffName;
     private String status;
+    private String createdAt;
 }
 

@@ -19,6 +19,7 @@ public class StaffConsultationDto {
     private String interestedCar;
     private String preferredTime;
     private String notes;
+    private String createdAt;
     private String receivedAt;
     private String status;
     private List<String> callHistory;

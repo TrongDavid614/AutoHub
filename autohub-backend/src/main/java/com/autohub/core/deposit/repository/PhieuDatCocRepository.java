@@ -11,6 +11,7 @@ import java.util.Optional;
 
 @Repository
 public interface PhieuDatCocRepository extends JpaRepository<PhieuDatCoc, Long> {
+    List<PhieuDatCoc> findAllByOrderByNgayDatCocDescIdDesc();
     Optional<PhieuDatCoc> findByMaPhieuCoc(String maPhieuCoc);
     Optional<PhieuDatCoc> findTopByOrderByNgayDatCocDesc();
     Optional<PhieuDatCoc> findTopByNguoiDungIdOrderByNgayDatCocDesc(Long nguoiDungId);

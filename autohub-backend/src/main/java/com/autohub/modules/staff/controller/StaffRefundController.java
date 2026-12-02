@@ -37,7 +37,7 @@ public class StaffRefundController {
         @GetMapping
         @Transactional(readOnly = true)
         public ResponseEntity<ApiResponse<List<StaffRefundDocketDto>>> getRefundDockets() {
-                List<YeuCauHoanCoc> list = refundRepository.findAll();
+                List<YeuCauHoanCoc> list = refundRepository.findAllByOrderByNgayGuiDescIdDesc();
                 List<StaffRefundDocketDto> result = new ArrayList<>();
                 DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
@@ -86,6 +86,9 @@ public class StaffRefundController {
                                                         && r.getPhieuDatCoc().getNguoiDung() != null
                                                                         ? r.getPhieuDatCoc().getNguoiDung().getHoTen()
                                                                         : "-")
+                                        .createdAt(r.getNgayGui() != null
+                                                ? r.getNgayGui().atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                                                : null)
                                         .submittedAt(r.getNgayGui() != null ? r.getNgayGui().format(fmt) : "-")
                                         .status(mappedStatus)
                                         .evidenceUrls(r.getMinhChung() != null ? List.of(r.getMinhChung()) : List.of())

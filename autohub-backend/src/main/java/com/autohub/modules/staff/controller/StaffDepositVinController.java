@@ -35,7 +35,7 @@ public class StaffDepositVinController {
     @GetMapping
     @Transactional(readOnly = true)
     public ResponseEntity<ApiResponse<List<StaffDepositDto>>> getDepositsForAudit() {
-        List<PhieuDatCoc> list = depositRepository.findAll();
+        List<PhieuDatCoc> list = depositRepository.findAllByOrderByNgayDatCocDescIdDesc();
         List<StaffDepositDto> result = new ArrayList<>();
         LocalDateTime now = LocalDateTime.now();
 
@@ -59,6 +59,9 @@ public class StaffDepositVinController {
                     .remainingSeconds(remainingSeconds)
                     .assignedVin(d.getXeDinhDanh() != null ? d.getXeDinhDanh().getSoKhungVIN() : null)
                     .sepayTxnRef(d.getMaPhieuCoc() != null ? d.getMaPhieuCoc() : "DEP_" + d.getId())
+                    .createdAt(d.getNgayDatCoc() != null
+                            ? d.getNgayDatCoc().atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                            : null)
                     .status(d.getTrangThai() != null ? d.getTrangThai().name() : "PAID")
                     .build();
             result.add(dto);
