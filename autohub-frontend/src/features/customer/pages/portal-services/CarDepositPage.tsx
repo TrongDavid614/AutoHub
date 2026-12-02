@@ -571,7 +571,7 @@ export const CarDepositPage: React.FC = () => {
                       </>
                     ) : (
                       <>
-                        <span>TIẾN HÀNH THANH TOÁN SEPAY QR (20.000.000 Đ)</span>
+                        <span>Tiến hành thanh toán trực tuyến</span>
                         <ArrowRight className="w-4 h-4" />
                       </>
                     )}
