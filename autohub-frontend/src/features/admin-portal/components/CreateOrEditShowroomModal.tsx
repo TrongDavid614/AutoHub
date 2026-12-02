@@ -96,8 +96,8 @@ export const CreateOrEditShowroomModal: React.FC<CreateOrEditShowroomModalProps>
       provinceId: Number(provinceId),
       address: address.trim(),
       hotline: hotline.trim(),
-      openTime: openTime ? `${openTime}:00` : '08:00:00',
-      closeTime: closeTime ? `${closeTime}:00` : '19:00:00',
+      openTime: openTime || '08:00',
+      closeTime: closeTime || '19:00',
       active,
     };
 

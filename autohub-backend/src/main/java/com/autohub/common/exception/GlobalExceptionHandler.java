@@ -3,6 +3,7 @@ package com.autohub.common.exception;
 import com.autohub.common.dto.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
@@ -59,6 +60,12 @@ public class GlobalExceptionHandler {
                 .orElse("Dữ liệu đầu vào không hợp lệ");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.error(errorMsg));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleHttpMessageNotReadableException(HttpMessageNotReadableException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("Định dạng dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại các trường ngày/giờ hoặc kiểu dữ liệu."));
     }
 
     @ExceptionHandler(Exception.class)

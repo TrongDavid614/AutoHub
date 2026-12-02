@@ -1,6 +1,5 @@
 package com.autohub.modules.admin.dto;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -28,10 +27,8 @@ public class UpdateShowroomRequest {
             message = "Số điện thoại hoặc hotline không đúng định dạng Việt Nam")
     private String hotline;
 
-    @JsonFormat(pattern = "HH:mm")
     private LocalTime openTime;
 
-    @JsonFormat(pattern = "HH:mm")
     private LocalTime closeTime;
 
     private Boolean active;
