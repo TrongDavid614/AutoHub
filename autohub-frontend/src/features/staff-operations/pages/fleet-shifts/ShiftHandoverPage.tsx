@@ -46,8 +46,6 @@ export const ShiftHandoverPage: React.FC = () => {
   // Form states
   const [shiftCode, setShiftCode] = useState<'CA_SANG' | 'CA_CHIEU' | 'CA_TOI' | 'CA_HANH_CHINH'>('CA_SANG');
   const [receiverId, setReceiverId] = useState<number>(0);
-  const [pendingLeadsCount, setPendingLeadsCount] = useState<number>(0);
-  const [packedOrdersHandedOver, setPackedOrdersHandedOver] = useState<number>(0);
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -152,9 +150,9 @@ export const ShiftHandoverPage: React.FC = () => {
         shiftCode,
         shiftType: shiftCode,
         receiverId,
-        pendingLeadsCount,
+        pendingLeadsCount: 0,
         demoKeysVerified: assetsChecklist.keysInSafe,
-        packedOrdersHandedOver,
+        packedOrdersHandedOver: 0,
         notes: notes.trim(),
       });
       setNotes('');
@@ -486,61 +484,6 @@ export const ShiftHandoverPage: React.FC = () => {
                         ))
                       )}
                     </select>
-                  </div>
-                </div>
-
-                {/* Metrics Counters */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div
-                    className={cn(
-                      'p-3.5 rounded-xl border transition-colors',
-                      isDarkMode ? 'bg-[#171F33] border-[#3E4850]/50' : 'bg-slate-50 border-slate-200'
-                    )}
-                  >
-                    <label className={cn('block text-xs font-semibold mb-1', isDarkMode ? 'text-[#BEC8D2]' : 'text-slate-700')}>
-                      Số lượng khách cần tiếp tục chăm sóc (Follow-up):
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        min={0}
-                        value={pendingLeadsCount}
-                        onChange={(e) => setPendingLeadsCount(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                        className={cn(
-                          'w-24 px-3 py-1.5 text-sm font-mono font-bold rounded-lg border',
-                          isDarkMode
-                            ? 'bg-[#0B1326] border-[#3E4850]/60 text-white'
-                            : 'bg-white border-slate-200 text-slate-900'
-                        )}
-                      />
-                      <span className={cn('text-xs', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>khách hàng tiềm năng</span>
-                    </div>
-                  </div>
-
-                  <div
-                    className={cn(
-                      'p-3.5 rounded-xl border transition-colors',
-                      isDarkMode ? 'bg-[#171F33] border-[#3E4850]/50' : 'bg-slate-50 border-slate-200'
-                    )}
-                  >
-                    <label className={cn('block text-xs font-semibold mb-1', isDarkMode ? 'text-[#BEC8D2]' : 'text-slate-700')}>
-                      Đơn kiện / hợp đồng bàn giao trong ca:
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        min={0}
-                        value={packedOrdersHandedOver}
-                        onChange={(e) => setPackedOrdersHandedOver(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                        className={cn(
-                          'w-24 px-3 py-1.5 text-sm font-mono font-bold rounded-lg border',
-                          isDarkMode
-                            ? 'bg-[#0B1326] border-[#3E4850]/60 text-white'
-                            : 'bg-white border-slate-200 text-slate-900'
-                        )}
-                      />
-                      <span className={cn('text-xs', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>hồ sơ / kiện hàng</span>
-                    </div>
                   </div>
                 </div>
 
