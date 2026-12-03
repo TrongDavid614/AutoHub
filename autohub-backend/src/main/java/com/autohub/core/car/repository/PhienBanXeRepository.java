@@ -13,4 +13,6 @@ public interface PhienBanXeRepository extends JpaRepository<PhienBanXe, Long> {
 
     @Query("SELECT p FROM PhienBanXe p LEFT JOIN FETCH p.dongXe d LEFT JOIN FETCH d.hangXe WHERE p.isDeleted = false AND p.dangHoatDong = true")
     List<PhienBanXe> findAllActiveWithModelAndBrand();
+
+    long countByIsDeletedFalseAndDangHoatDongTrue();
 }
