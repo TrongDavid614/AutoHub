@@ -8,14 +8,14 @@ import type {
   DemoCarOption,
   DemoFleetCar,
   DemoMaintenanceRecord,
-  ShiftHandoverRecord,
-  StaffColleague,
   StaffDepositRecord,
   StaffFulfillmentOrder,
   StaffProfile,
   StaffRefundDocket,
   StaffReturnItem,
   StaffScheduleItem,
+  StaffShiftCard,
+  StaffWeeklyScheduleResponse,
   StaffTestDriveBooking,
   StaffAiReplySuggestionDto,
   StockTransferTicket,
@@ -312,7 +312,7 @@ export const staffService = {
     return apiRes.data;
   },
 
-  // 10. Hồ sơ nhân sự, lịch trực & Biên bản bàn giao ca
+  // 10. Hồ sơ nhân sự, lịch trực theo tuần & chấm công Check-in / Check-out
   async getStaffProfile(): Promise<StaffProfile> {
     const res = await axiosClient.get<ApiResponse<StaffProfile>>(ENDPOINTS.PROFILE);
     const apiRes = res as unknown as ApiResponse<StaffProfile>;
@@ -328,35 +328,29 @@ export const staffService = {
     return apiRes.data;
   },
 
-  async getStaffColleagues(): Promise<StaffColleague[]> {
-    const res = await axiosClient.get<ApiResponse<StaffColleague[]>>(ENDPOINTS.HANDOVER_COLLEAGUES);
-    const apiRes = res as unknown as ApiResponse<StaffColleague[]>;
-    return apiRes.data || [];
-  },
-
   async getStaffSchedules(): Promise<StaffScheduleItem[]> {
     const res = await axiosClient.get<ApiResponse<StaffScheduleItem[]>>(ENDPOINTS.SCHEDULES);
     const apiRes = res as unknown as ApiResponse<StaffScheduleItem[]>;
     return apiRes.data || [];
   },
 
-  async getShiftHandovers(): Promise<ShiftHandoverRecord[]> {
-    const res = await axiosClient.get<ApiResponse<ShiftHandoverRecord[]>>(ENDPOINTS.HANDOVERS);
-    const apiRes = res as unknown as ApiResponse<ShiftHandoverRecord[]>;
-    return apiRes.data || [];
+  async getWeeklySchedules(weekStart?: string): Promise<StaffWeeklyScheduleResponse> {
+    const res = await axiosClient.get<ApiResponse<StaffWeeklyScheduleResponse>>(ENDPOINTS.SCHEDULES_WEEKLY, {
+      params: weekStart ? { weekStart } : undefined,
+    });
+    const apiRes = res as unknown as ApiResponse<StaffWeeklyScheduleResponse>;
+    return apiRes.data;
   },
 
-  async createShiftHandover(payload: {
-    shiftType: string;
-    shiftCode?: string;
-    receiverId: number;
-    pendingLeadsCount: number;
-    demoKeysVerified: boolean;
-    packedOrdersHandedOver: number;
-    notes: string;
-  }): Promise<ShiftHandoverRecord> {
-    const res = await axiosClient.post<ApiResponse<ShiftHandoverRecord>>(ENDPOINTS.HANDOVERS, payload);
-    const apiRes = res as unknown as ApiResponse<ShiftHandoverRecord>;
-    return apiRes.data;
+  async checkInShift(scheduleId: number): Promise<ApiResponse<StaffShiftCard>> {
+    const res = await axiosClient.post<ApiResponse<StaffShiftCard>>(`${ENDPOINTS.SCHEDULES}/${scheduleId}/check-in`, {});
+    return res as unknown as ApiResponse<StaffShiftCard>;
+  },
+
+  async checkOutShift(scheduleId: number, workNote?: string): Promise<ApiResponse<StaffShiftCard>> {
+    const res = await axiosClient.post<ApiResponse<StaffShiftCard>>(`${ENDPOINTS.SCHEDULES}/${scheduleId}/check-out`, {
+      workNote: workNote || '',
+    });
+    return res as unknown as ApiResponse<StaffShiftCard>;
   },
 };

@@ -147,7 +147,7 @@ const StaffLayoutContent: React.FC = () => {
         items: [
           {
             to: '/staff/profile-handover',
-            label: 'Hồ sơ & bàn giao ca',
+            label: 'Hồ sơ & lịch trực',
             icon: UserCheck,
           },
         ],
@@ -330,7 +330,7 @@ const StaffLayoutContent: React.FC = () => {
                       onClick={() => setShowUserMenu(false)}
                       className="block px-2.5 py-1.5 rounded-[var(--radius-sm)] hover:bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text)] transition-colors"
                     >
-                      Hồ sơ & bàn giao ca
+                      Hồ sơ & lịch trực
                     </Link>
                     <Link
                       to="/cars"

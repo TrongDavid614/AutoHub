@@ -11,8 +11,11 @@ import com.autohub.core.deposit.scheduler.DepositExpirationScheduler;
 import com.autohub.core.engagement.entity.LichHenLaiThu;
 import com.autohub.core.engagement.repository.LichHenLaiThuRepository;
 import com.autohub.core.enums.*;
+import com.autohub.core.showroom.entity.LichTrucNhanVien;
 import com.autohub.core.showroom.entity.XeDemo;
+import com.autohub.core.showroom.repository.LichTrucNhanVienRepository;
 import com.autohub.core.showroom.repository.XeDemoRepository;
+import com.autohub.modules.staff.service.StaffScheduleRealtimeService;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -24,7 +27,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -39,6 +44,8 @@ public class SystemAutomationScheduler {
     private final PhuKienRepository phuKienRepository;
     private final LichHenLaiThuRepository lichHenLaiThuRepository;
     private final XeDemoRepository xeDemoRepository;
+    private final LichTrucNhanVienRepository lichTrucNhanVienRepository;
+    private final StaffScheduleRealtimeService staffScheduleRealtimeService;
     private final EmailService emailService;
 
     @Data
@@ -256,5 +263,41 @@ public class SystemAutomationScheduler {
         }
 
         return sentCount;
+    }
+
+    /**
+     * Tự động đối soát & chốt ca Hành Chính qua ngày mới (chạy 00:05 hàng ngày theo giờ Việt Nam):
+     * - Ca quá khứ còn CHUA_NHAN_CA -> VANG_MAT
+     * - Ca quá khứ còn DANG_TRUC (quên Check-out) -> tự chốt 17:30 và ghi nhận hoàn thành / hoàn thành trễ
+     */
+    @Scheduled(cron = "${autohub.scheduler.cron.staff-shift-reconcile:0 5 0 * * *}", zone = "Asia/Ho_Chi_Minh")
+    @SchedulerLock(name = "reconcilePastStaffShifts", lockAtMostFor = "8m", lockAtLeastFor = "1m")
+    @Transactional
+    public int reconcilePastStaffShifts() {
+        LocalDate todayVn = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        List<LichTrucNhanVien> unclosed = lichTrucNhanVienRepository
+                .findByNgayTrucBeforeAndTrangThaiIn(todayVn, List.of("CHUA_NHAN_CA", "DANG_TRUC"));
+
+        int updated = 0;
+        for (LichTrucNhanVien shift : unclosed) {
+            if ("CHUA_NHAN_CA".equalsIgnoreCase(shift.getTrangThai()) || shift.getGioCheckIn() == null) {
+                shift.setTrangThai("VANG_MAT");
+            } else {
+                int late = shift.getSoPhutTre() != null ? shift.getSoPhutTre() : 0;
+                shift.setGioCheckOut(shift.getNgayTruc().atTime(17, 30));
+                shift.setTrangThai(late > 0 ? "HOAN_THANH_TRE" : "HOAN_THANH");
+                String existingNote = shift.getGhiChuKetCa() != null ? shift.getGhiChuKetCa().trim() : "";
+                String autoNote = "[Hệ thống tự chốt ca cuối ngày do nhân viên chưa bấm Check-out]";
+                shift.setGhiChuKetCa(existingNote.isEmpty() ? autoNote : existingNote + " " + autoNote);
+            }
+            lichTrucNhanVienRepository.save(shift);
+            updated++;
+        }
+
+        if (updated > 0) {
+            staffScheduleRealtimeService.broadcast("SHIFT_RECONCILED", null, null);
+            log.info("[StaffShiftReconcile] Đã tự động đối soát {} ca trực quá hạn trước ngày {}", updated, todayVn);
+        }
+        return updated;
     }
 }
