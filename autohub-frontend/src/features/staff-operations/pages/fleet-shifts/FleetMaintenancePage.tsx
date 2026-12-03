@@ -246,7 +246,7 @@ export const FleetMaintenancePage: React.FC = () => {
       >
         <div>
           <h1 className={cn('text-xl md:text-2xl font-bold', isDarkMode ? 'text-white' : 'text-slate-900')}>
-            Quản Lý Đội Xe Lái Thử & Xe Trưng Bày Showroom (UC41)
+            Quản Lý Đội Xe Lái Thử & Xe Trưng Bày Showroom
           </h1>
           <p className={cn('text-sm mt-0.5', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
             Theo dõi chỉ số ODO thực tế, lịch bảo dưỡng kỹ thuật và trạng thái sẵn sàng xuất xe.
