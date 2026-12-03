@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useId } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { X, Loader2 } from 'lucide-react';
 import { staffService } from '@/features/staff-operations/services/staff.service';
 import { cn } from '@/lib/utils';
@@ -64,9 +64,11 @@ export const AddDemoCarModal: React.FC<AddDemoCarModalProps> = ({
   onSuccess,
   onError,
 }) => {
-  const carModelListId = useId();
+  const carModelDropdownRef = useRef<HTMLDivElement | null>(null);
   const [carModels, setCarModels] = useState<StaffCarModelOption[]>([]);
   const [isLoadingModels, setIsLoadingModels] = useState(false);
+  const [isCarModelDropdownOpen, setIsCarModelDropdownOpen] = useState(false);
+  const isCarModelDropdownOpenRef = useRef(false);
 
   const [licensePlate, setLicensePlate] = useState('');
   const [carModelName, setCarModelName] = useState('');
@@ -78,6 +80,36 @@ export const AddDemoCarModal: React.FC<AddDemoCarModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const todayIsoDate = toLocalIsoDate(new Date());
+
+  useEffect(() => {
+    isCarModelDropdownOpenRef.current = isCarModelDropdownOpen;
+  }, [isCarModelDropdownOpen]);
+
+  useEffect(() => {
+    if (!isCarModelDropdownOpen) return;
+
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (
+        carModelDropdownRef.current &&
+        target instanceof Node &&
+        !carModelDropdownRef.current.contains(target)
+      ) {
+        setIsCarModelDropdownOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+    };
+  }, [isCarModelDropdownOpen]);
+
+  const filteredCarModels = useMemo(() => {
+    const query = carModelName.trim().toLowerCase();
+    if (!query) return carModels;
+    return carModels.filter((model) => model.name.toLowerCase().includes(query));
+  }, [carModels, carModelName]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -102,8 +134,14 @@ export const AddDemoCarModal: React.FC<AddDemoCarModalProps> = ({
     void loadModels();
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isSubmitting) {
-        onClose();
+      if (event.key === 'Escape') {
+        if (isCarModelDropdownOpenRef.current) {
+          setIsCarModelDropdownOpen(false);
+          return;
+        }
+        if (!isSubmitting) {
+          onClose();
+        }
       }
     };
     document.addEventListener('keydown', handleKeyDown);
@@ -278,31 +316,86 @@ export const AddDemoCarModal: React.FC<AddDemoCarModalProps> = ({
             <label className="block text-slate-400 font-bold mb-1">
               Tên xe <span className="text-rose-500">*</span>
             </label>
-            <input
-              type="text"
-              list={carModelListId}
-              placeholder={
-                isLoadingModels
-                  ? 'Đang tải danh sách mẫu xe...'
-                  : 'Nhập hoặc chọn tên xe (VD: VinFast VF8 Plus AWD)'
-              }
-              value={carModelName}
-              onChange={(e) => {
-                setCarModelName(e.target.value);
-                clearFieldError('carModelName');
-              }}
-              className={cn(
-                inputBaseClass,
-                errors.carModelName
-                  ? 'border-rose-500 focus:ring-rose-500/30'
-                  : 'border-slate-200 dark:border-[#3E4850]'
+            <div ref={carModelDropdownRef} className="relative">
+              <input
+                type="text"
+                autoComplete="off"
+                role="combobox"
+                aria-expanded={isCarModelDropdownOpen}
+                aria-autocomplete="list"
+                placeholder={
+                  isLoadingModels
+                    ? 'Đang tải danh sách mẫu xe...'
+                    : 'Nhập hoặc chọn tên xe (VD: VinFast VF8 Plus AWD)'
+                }
+                value={carModelName}
+                onFocus={() => setIsCarModelDropdownOpen(true)}
+                onClick={() => setIsCarModelDropdownOpen(true)}
+                onChange={(e) => {
+                  setCarModelName(e.target.value);
+                  setIsCarModelDropdownOpen(true);
+                  clearFieldError('carModelName');
+                }}
+                className={cn(
+                  inputBaseClass,
+                  errors.carModelName
+                    ? 'border-rose-500 focus:ring-rose-500/30'
+                    : 'border-slate-200 dark:border-[#3E4850]'
+                )}
+              />
+
+              {isCarModelDropdownOpen && (
+                <ul
+                  role="listbox"
+                  className={cn(
+                    'absolute top-full left-0 right-0 mt-1 max-h-60 overflow-y-auto rounded-lg border shadow-[0_8px_24px_rgba(0,0,0,0.12)] z-50 py-1',
+                    isDarkMode
+                      ? 'bg-[#131B2E] border-[#3E4850] text-slate-100'
+                      : 'bg-white border-slate-200 text-slate-800'
+                  )}
+                >
+                  {isLoadingModels ? (
+                    <li className="px-3 py-2 text-[11px] text-slate-400">
+                      Đang tải danh sách mẫu xe...
+                    </li>
+                  ) : filteredCarModels.length > 0 ? (
+                    filteredCarModels.map((model) => {
+                      const isSelected =
+                        model.name.trim().toLowerCase() === carModelName.trim().toLowerCase();
+                      return (
+                        <li key={model.id} role="option" aria-selected={isSelected}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              setCarModelName(model.name);
+                              clearFieldError('carModelName');
+                              setIsCarModelDropdownOpen(false);
+                            }}
+                            className={cn(
+                              'w-full text-left px-3 py-2 text-xs transition-colors cursor-pointer block truncate',
+                              isSelected
+                                ? isDarkMode
+                                  ? 'bg-blue-600/25 text-blue-300 font-semibold'
+                                  : 'bg-blue-50 text-blue-700 font-semibold'
+                                : isDarkMode
+                                  ? 'hover:bg-[#1C2640]'
+                                  : 'hover:bg-slate-100'
+                            )}
+                          >
+                            {model.name}
+                          </button>
+                        </li>
+                      );
+                    })
+                  ) : (
+                    <li className="px-3 py-2 text-[11px] text-slate-400">
+                      Không tìm thấy mẫu xe phù hợp
+                    </li>
+                  )}
+                </ul>
               )}
-            />
-            <datalist id={carModelListId}>
-              {carModels.map((model) => (
-                <option key={model.id} value={model.name} />
-              ))}
-            </datalist>
+            </div>
             {errors.carModelName && (
               <p className="mt-1 text-[11px] font-medium text-rose-500">{errors.carModelName}</p>
             )}
