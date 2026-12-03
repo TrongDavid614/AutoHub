@@ -143,7 +143,7 @@ export const StaffRefundDocketPage: React.FC = () => {
             Thẩm Định & Đối Soát Hồ Sơ Hoàn Cọc Xe (UC40)
           </h1>
           <p className={cn('text-sm mt-0.5', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
-            Dữ liệu trực tiếp từ SQL Server: Thẩm tra lý do rút cọc, kiểm tra chứng từ ngân hàng từ chối tín dụng trước khi trình duyệt.
+            Thẩm tra lý do rút cọc, kiểm tra chứng từ ngân hàng từ chối tín dụng trước khi trình duyệt.
           </p>
         </div>
 
