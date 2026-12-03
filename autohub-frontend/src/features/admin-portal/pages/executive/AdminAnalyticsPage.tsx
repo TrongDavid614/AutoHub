@@ -292,7 +292,7 @@ export const AdminAnalyticsPage: React.FC = () => {
                 {data.calculatorLoanPercentage || '0.0%'}
               </div>
               <div className={cn('text-[11px] mt-1 font-mono', isDarkMode ? 'text-[#88929B]' : 'text-slate-400')}>
-                Ưa chuộng gói vay 70-80% (5 năm)
+                Tỷ lệ phiên dùng công cụ dự toán
               </div>
             </div>
 
