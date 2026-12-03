@@ -22,8 +22,10 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -36,7 +38,12 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class StaffFleetController {
 
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter VN_DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter STRICT_VN_DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/uuuu")
+            .withResolverStyle(ResolverStyle.STRICT);
+    private static final DateTimeFormatter STRICT_ISO_DATE_FMT = DateTimeFormatter.ofPattern("uuuu-MM-dd")
+            .withResolverStyle(ResolverStyle.STRICT);
 
     private final XeDemoRepository xeDemoRepository;
     private final LichSuBaoDuongXeDemoRepository maintenanceRepository;
@@ -128,12 +135,31 @@ public class StaffFleetController {
         String reason = (payload != null && payload.getReason() != null && !payload.getReason().isBlank())
                 ? payload.getReason().trim()
                 : "Bảo dưỡng định kỳ tiêu chuẩn";
-        LocalDate expectedReturn = parseFlexibleDate(payload != null ? payload.getExpectedReturnDate() : null);
+
+        String rawExpectedReturnDate = payload != null ? payload.getExpectedReturnDate() : null;
+        if (rawExpectedReturnDate == null || rawExpectedReturnDate.isBlank()) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error("Vui lòng chọn ngày dự kiến hoàn tất trả xe."));
+        }
+
+        LocalDate expectedReturn = parseStrictDate(rawExpectedReturnDate);
+        if (expectedReturn == null) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error("Ngày dự kiến hoàn tất trả xe không hợp lệ (định dạng chuẩn dd/MM/yyyy hoặc yyyy-MM-dd)."));
+        }
+
+        LocalDate today = LocalDate.now(VN_ZONE);
+        if (expectedReturn.isBefore(today)) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error("Ngày dự kiến hoàn tất trả xe không được nhỏ hơn ngày hôm nay."));
+        }
+        if (expectedReturn.isAfter(today.plusYears(1))) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error("Ngày dự kiến hoàn tất trả xe không được vượt quá 1 năm kể từ hôm nay."));
+        }
 
         d.setTrangThai(TrangThaiXeDemo.BAO_DUONG);
-        if (expectedReturn != null) {
-            d.setNgayBaoDuongTiepTheo(expectedReturn);
-        }
+        d.setNgayBaoDuongTiepTheo(expectedReturn);
         xeDemoRepository.save(d);
 
         NguoiDung staff = authentication != null && authentication.getName() != null
@@ -149,7 +175,7 @@ public class StaffFleetController {
                 .nguoiTao(staff)
                 .hangMucBaoDuong(reason)
                 .soOdoLucBaoDuong(d.getSoOdoHienTai() != null ? d.getSoOdoHienTai() : 0)
-                .ngayBatDau(LocalDate.now())
+                .ngayBatDau(today)
                 .ngayDuKienHoanTat(expectedReturn)
                 .trangThai("DANG_BAO_DUONG")
                 .ngayTao(LocalDateTime.now())
@@ -203,10 +229,10 @@ public class StaffFleetController {
                 .build();
     }
 
-    private LocalDate parseFlexibleDate(String raw) {
+    private LocalDate parseStrictDate(String raw) {
         if (raw == null || raw.isBlank()) return null;
         String trimmed = raw.trim();
-        for (DateTimeFormatter f : List.of(VN_DATE_FMT, DateTimeFormatter.ISO_LOCAL_DATE)) {
+        for (DateTimeFormatter f : List.of(STRICT_VN_DATE_FMT, STRICT_ISO_DATE_FMT)) {
             try {
                 return LocalDate.parse(trimmed, f);
             } catch (DateTimeParseException ignored) {

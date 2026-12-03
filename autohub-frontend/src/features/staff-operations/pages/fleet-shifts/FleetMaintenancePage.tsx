@@ -13,6 +13,53 @@ import { staffService } from '@/features/staff-operations/services/staff.service
 import type { DemoFleetCar } from '@/types/staff.types';
 import { cn, compareNewestDesc } from '@/lib/utils';
 
+const toLocalIsoDate = (date: Date): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const getMaxMaintenanceReturnIsoDate = (today: Date): string => {
+  const maxDate = new Date(today.getFullYear() + 1, today.getMonth(), today.getDate());
+  return toLocalIsoDate(maxDate);
+};
+
+const isValidIsoCalendarDate = (value: string): boolean => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(year, month - 1, day);
+  return (
+    parsed.getFullYear() === year &&
+    parsed.getMonth() === month - 1 &&
+    parsed.getDate() === day
+  );
+};
+
+const validateExpectedReturnDate = (
+  rawDate: string,
+  minIsoDate: string,
+  maxIsoDate: string
+): string | null => {
+  const trimmed = rawDate.trim();
+  if (!trimmed) {
+    return 'Vui lòng chọn ngày dự kiến hoàn tất trả xe.';
+  }
+  if (!isValidIsoCalendarDate(trimmed)) {
+    return 'Ngày dự kiến hoàn tất trả xe không hợp lệ.';
+  }
+  if (trimmed < minIsoDate) {
+    return 'Ngày dự kiến hoàn tất trả xe không được nhỏ hơn ngày hôm nay.';
+  }
+  if (trimmed > maxIsoDate) {
+    return 'Ngày dự kiến hoàn tất trả xe không được vượt quá 1 năm kể từ hôm nay.';
+  }
+  return null;
+};
+
 export const FleetMaintenancePage: React.FC = () => {
   const { isDarkMode } = useAdminTheme();
   const [fleet, setFleet] = useState<DemoFleetCar[]>([]);
@@ -28,6 +75,11 @@ export const FleetMaintenancePage: React.FC = () => {
   // Maintenance form sheet state
   const [maintenanceReason, setMaintenanceReason] = useState('Bảo dưỡng mốc 10.000 km & Kiểm tra hệ thống phanh');
   const [expectedReturnDate, setExpectedReturnDate] = useState('');
+  const [maintenanceDateError, setMaintenanceDateError] = useState<string | null>(null);
+
+  const todayDate = new Date();
+  const todayIsoDate = toLocalIsoDate(todayDate);
+  const maxReturnIsoDate = getMaxMaintenanceReturnIsoDate(todayDate);
 
   // Odo update modal state
   const [newOdo, setNewOdo] = useState<number>(0);
@@ -43,6 +95,7 @@ export const FleetMaintenancePage: React.FC = () => {
       if (car.status !== 'BAO_DUONG') {
         setSelectedCarForMaintenance(car);
         setExpectedReturnDate('');
+        setMaintenanceDateError(null);
       }
     },
   });
@@ -91,6 +144,17 @@ export const FleetMaintenancePage: React.FC = () => {
       showToast('Vui lòng nhập hạng mục bảo dưỡng kỹ thuật.', 'error');
       return;
     }
+    const dateError = validateExpectedReturnDate(
+      expectedReturnDate,
+      todayIsoDate,
+      maxReturnIsoDate
+    );
+    if (dateError) {
+      setMaintenanceDateError(dateError);
+      showToast(dateError, 'error');
+      return;
+    }
+    setMaintenanceDateError(null);
     setIsSubmitting(true);
     try {
       await staffService.scheduleDemoMaintenance(
@@ -100,6 +164,7 @@ export const FleetMaintenancePage: React.FC = () => {
       );
       const plate = selectedCarForMaintenance.licensePlate;
       setSelectedCarForMaintenance(null);
+      setMaintenanceDateError(null);
       await fetchFleet();
       showToast(`Đã lập phiếu bảo dưỡng và chuyển xe ${plate} sang trạng thái BẢO DƯỠNG`);
     } catch (err) {
@@ -356,6 +421,7 @@ export const FleetMaintenancePage: React.FC = () => {
                     onClick={() => {
                       setSelectedCarForMaintenance(car);
                       setExpectedReturnDate('');
+                      setMaintenanceDateError(null);
                     }}
                     className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
                   >
@@ -441,14 +507,40 @@ export const FleetMaintenancePage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-slate-400 font-bold mb-1">Ngày dự kiến hoàn tất trả xe (dd/MM/yyyy):</label>
+                <label className="block text-slate-400 font-bold mb-1">
+                  Ngày dự kiến hoàn tất trả xe: <span className="text-rose-500">*</span>
+                </label>
                 <input
-                  type="text"
-                  placeholder="VD: 30/11/2026"
+                  type="date"
+                  min={todayIsoDate}
+                  max={maxReturnIsoDate}
+                  required
                   value={expectedReturnDate}
-                  onChange={(e) => setExpectedReturnDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border text-xs font-mono bg-white dark:bg-[#131B2E] border-slate-200 dark:border-[#3E4850]"
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setExpectedReturnDate(nextVal);
+                    if (maintenanceDateError) {
+                      setMaintenanceDateError(
+                        validateExpectedReturnDate(nextVal, todayIsoDate, maxReturnIsoDate)
+                      );
+                    }
+                  }}
+                  className={cn(
+                    'w-full px-3 py-2 rounded-xl border text-xs font-mono bg-white dark:bg-[#131B2E]',
+                    maintenanceDateError
+                      ? 'border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/30'
+                      : 'border-slate-200 dark:border-[#3E4850]'
+                  )}
                 />
+                {maintenanceDateError ? (
+                  <p className="mt-1 text-[11px] font-medium text-rose-500">
+                    {maintenanceDateError}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    Chọn ngày từ hôm nay đến tối đa 1 năm tới.
+                  </p>
+                )}
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
