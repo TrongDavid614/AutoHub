@@ -73,7 +73,7 @@ export const FleetMaintenancePage: React.FC = () => {
   const [selectedCarForHistory, setSelectedCarForHistory] = useState<DemoFleetCar | null>(null);
 
   // Maintenance form sheet state
-  const [maintenanceReason, setMaintenanceReason] = useState('Bảo dưỡng mốc 10.000 km & Kiểm tra hệ thống phanh');
+  const [maintenanceReason, setMaintenanceReason] = useState('');
   const [expectedReturnDate, setExpectedReturnDate] = useState('');
   const [maintenanceDateError, setMaintenanceDateError] = useState<string | null>(null);
 
@@ -94,6 +94,7 @@ export const FleetMaintenancePage: React.FC = () => {
     onOpen: (car) => {
       if (car.status !== 'BAO_DUONG') {
         setSelectedCarForMaintenance(car);
+        setMaintenanceReason('');
         setExpectedReturnDate('');
         setMaintenanceDateError(null);
       }
@@ -420,6 +421,7 @@ export const FleetMaintenancePage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setSelectedCarForMaintenance(car);
+                      setMaintenanceReason('');
                       setExpectedReturnDate('');
                       setMaintenanceDateError(null);
                     }}
@@ -501,9 +503,10 @@ export const FleetMaintenancePage: React.FC = () => {
                 <label className="block text-slate-400 font-bold mb-1">Hạng mục bảo dưỡng kỹ thuật:</label>
                 <input
                   type="text"
+                  placeholder="Bảo dưỡng mốc 10.000 km & Kiểm tra hệ thống phanh"
                   value={maintenanceReason}
                   onChange={(e) => setMaintenanceReason(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border text-xs bg-white dark:bg-[#131B2E] border-slate-200 dark:border-[#3E4850]"
+                  className="w-full px-3 py-2 rounded-xl border text-xs bg-white dark:bg-[#131B2E] border-slate-200 dark:border-[#3E4850] placeholder:text-slate-400"
                 />
               </div>
               <div>
