@@ -285,4 +285,48 @@ class StaffFleetControllerUnitTest {
         assertEquals(lastDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")), dto.getLastMaintenanceDate());
         assertEquals(nextDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")), dto.getNextMaintenanceDate());
     }
+
+    @Test
+    @DisplayName("Cho phép thêm xe mới thành công khi để trống ngày bảo dưỡng gần nhất")
+    void createsDemoCarSuccessfullyWithoutLastMaintenanceDate() {
+        LocalDate today = LocalDate.now(VN_ZONE);
+        LocalDate nextDate = today.plusMonths(3);
+
+        PhienBanXe model = PhienBanXe.builder()
+                .tenPhienBan("VinFast VF8 Plus AWD")
+                .dangHoatDong(true)
+                .isDeleted(false)
+                .build();
+        model.setId(7L);
+
+        Showroom showroom = Showroom.builder().tenShowroom("AutoHub Quận 7 - TP. Hồ Chí Minh").build();
+        showroom.setId(2L);
+
+        when(xeDemoRepository.existsByBienSoIgnoreCase("51K-777.88")).thenReturn(false);
+        when(phienBanXeRepository.findById(7L)).thenReturn(Optional.of(model));
+        when(showroomRepository.findAllByOrderByIdAsc()).thenReturn(List.of(showroom));
+        when(xeDemoRepository.save(any(XeDemo.class))).thenAnswer(inv -> {
+            XeDemo entity = inv.getArgument(0);
+            entity.setId(100L);
+            return entity;
+        });
+
+        ResponseEntity<ApiResponse<DemoFleetCarDto>> res = controller.createDemoCar(
+                CreateStaffDemoCarRequest.builder()
+                        .licensePlate("51K-777.88")
+                        .carModelId(7L)
+                        .currentOdo(0)
+                        .lastMaintenanceDate(null)
+                        .nextMaintenanceDate(nextDate.toString())
+                        .build(),
+                null
+        );
+
+        assertEquals(HttpStatus.OK, res.getStatusCode());
+        assertNotNull(res.getBody());
+        DemoFleetCarDto dto = res.getBody().getData();
+        assertEquals("51K-777.88", dto.getLicensePlate());
+        assertEquals("-", dto.getLastMaintenanceDate());
+        assertEquals(nextDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")), dto.getNextMaintenanceDate());
+    }
 }

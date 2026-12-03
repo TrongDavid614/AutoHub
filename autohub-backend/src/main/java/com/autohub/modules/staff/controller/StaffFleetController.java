@@ -150,13 +150,13 @@ public class StaffFleetController {
         }
 
         String rawLastDate = payload.getLastMaintenanceDate();
-        if (rawLastDate == null || rawLastDate.isBlank()) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Vui lòng chọn ngày bảo dưỡng gần nhất."));
-        }
-        LocalDate lastMaintenance = parseStrictDate(rawLastDate);
-        if (lastMaintenance == null) {
-            return ResponseEntity.badRequest()
-                    .body(ApiResponse.error("Ngày bảo dưỡng gần nhất không hợp lệ."));
+        LocalDate lastMaintenance = null;
+        if (rawLastDate != null && !rawLastDate.isBlank()) {
+            lastMaintenance = parseStrictDate(rawLastDate);
+            if (lastMaintenance == null) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.error("Ngày bảo dưỡng gần nhất không hợp lệ."));
+            }
         }
 
         String rawNextDate = payload.getNextMaintenanceDate();
@@ -170,11 +170,11 @@ public class StaffFleetController {
         }
 
         LocalDate today = LocalDate.now(VN_ZONE);
-        if (lastMaintenance.isAfter(today)) {
+        if (lastMaintenance != null && lastMaintenance.isAfter(today)) {
             return ResponseEntity.badRequest()
                     .body(ApiResponse.error("Ngày bảo dưỡng gần nhất không được lớn hơn ngày hôm nay."));
         }
-        if (nextMaintenance.isBefore(lastMaintenance)) {
+        if (lastMaintenance != null && nextMaintenance.isBefore(lastMaintenance)) {
             return ResponseEntity.badRequest()
                     .body(ApiResponse.error("Ngày bảo dưỡng lần tới không được nhỏ hơn ngày bảo dưỡng gần nhất."));
         }
@@ -203,8 +203,8 @@ public class StaffFleetController {
                 .showroomName(showroom.getTenShowroom())
                 .currentOdo(saved.getSoOdoHienTai())
                 .status(saved.getTrangThai().name())
-                .lastMaintenanceDate(saved.getNgayBaoDuongGanNhat().format(VN_DATE_FMT))
-                .nextMaintenanceDate(saved.getNgayBaoDuongTiepTheo().format(VN_DATE_FMT))
+                .lastMaintenanceDate(saved.getNgayBaoDuongGanNhat() != null ? saved.getNgayBaoDuongGanNhat().format(VN_DATE_FMT) : "-")
+                .nextMaintenanceDate(saved.getNgayBaoDuongTiepTheo() != null ? saved.getNgayBaoDuongTiepTheo().format(VN_DATE_FMT) : "-")
                 .maintenanceHistory(List.of())
                 .build();
 

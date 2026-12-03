@@ -147,12 +147,13 @@ export const AddDemoCarModal: React.FC<AddDemoCarModalProps> = ({
       nextErrors.currentOdo = 'ODO không được nhỏ hơn 0.';
     }
 
-    if (!lastMaintenanceDate.trim()) {
-      nextErrors.lastMaintenanceDate = 'Vui lòng chọn ngày bảo dưỡng gần nhất.';
-    } else if (!isValidIsoCalendarDate(lastMaintenanceDate.trim())) {
-      nextErrors.lastMaintenanceDate = 'Ngày bảo dưỡng gần nhất không hợp lệ.';
-    } else if (lastMaintenanceDate.trim() > todayIsoDate) {
-      nextErrors.lastMaintenanceDate = 'Ngày bảo dưỡng gần nhất không được lớn hơn ngày hôm nay.';
+    const trimmedLastDate = lastMaintenanceDate.trim();
+    if (trimmedLastDate) {
+      if (!isValidIsoCalendarDate(trimmedLastDate)) {
+        nextErrors.lastMaintenanceDate = 'Ngày bảo dưỡng gần nhất không hợp lệ.';
+      } else if (trimmedLastDate > todayIsoDate) {
+        nextErrors.lastMaintenanceDate = 'Ngày bảo dưỡng gần nhất không được lớn hơn ngày hôm nay.';
+      }
     }
 
     if (!nextMaintenanceDate.trim()) {
@@ -160,9 +161,9 @@ export const AddDemoCarModal: React.FC<AddDemoCarModalProps> = ({
     } else if (!isValidIsoCalendarDate(nextMaintenanceDate.trim())) {
       nextErrors.nextMaintenanceDate = 'Ngày bảo dưỡng lần tới không hợp lệ.';
     } else if (
-      lastMaintenanceDate.trim() &&
-      isValidIsoCalendarDate(lastMaintenanceDate.trim()) &&
-      nextMaintenanceDate.trim() < lastMaintenanceDate.trim()
+      trimmedLastDate &&
+      isValidIsoCalendarDate(trimmedLastDate) &&
+      nextMaintenanceDate.trim() < trimmedLastDate
     ) {
       nextErrors.nextMaintenanceDate = 'Ngày bảo dưỡng lần tới không được nhỏ hơn ngày bảo dưỡng gần nhất.';
     }
@@ -189,7 +190,7 @@ export const AddDemoCarModal: React.FC<AddDemoCarModalProps> = ({
         carModelId: matchedModel?.id,
         carModelName: matchedModel ? matchedModel.name : carModelName.trim(),
         currentOdo: Number(currentOdo.trim()),
-        lastMaintenanceDate: lastMaintenanceDate.trim(),
+        lastMaintenanceDate: lastMaintenanceDate.trim() || undefined,
         nextMaintenanceDate: nextMaintenanceDate.trim(),
       });
       onSuccess(created);
@@ -347,7 +348,7 @@ export const AddDemoCarModal: React.FC<AddDemoCarModalProps> = ({
           {/* 4. Bảo dưỡng gần nhất */}
           <div>
             <label className="block text-slate-400 font-bold mb-1">
-              Bảo dưỡng gần nhất <span className="text-rose-500">*</span>
+              Bảo dưỡng gần nhất
             </label>
             <input
               type="date"

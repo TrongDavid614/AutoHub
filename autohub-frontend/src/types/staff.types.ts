@@ -287,7 +287,7 @@ export interface CreateDemoFleetCarPayload {
   carModelId?: number;
   carModelName: string;
   currentOdo: number;
-  lastMaintenanceDate: string;
+  lastMaintenanceDate?: string;
   nextMaintenanceDate: string;
 }
 
