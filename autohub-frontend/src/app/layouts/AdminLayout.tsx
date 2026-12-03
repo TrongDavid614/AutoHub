@@ -182,7 +182,7 @@ const AdminLayoutContent: React.FC = () => {
         items: [
           {
             to: '/admin/fees',
-            label: 'Biểu phí & lãi suất',
+            label: 'Biểu phí lăn bánh',
             icon: Receipt,
           },
           {

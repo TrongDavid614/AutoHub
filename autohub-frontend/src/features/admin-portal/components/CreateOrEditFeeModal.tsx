@@ -16,7 +16,21 @@ interface CreateOrEditFeeModalProps {
   onSave: (payload: CreateRegistrationFeePayload | UpdateRegistrationFeePayload) => Promise<void>;
   editingFee: AdminRegistrationFee | null;
   provinces: ProvinceOption[];
+  configuredProvinceIds?: number[];
   isSubmitting: boolean;
+}
+
+function getDefaultRatesForProvince(province?: ProvinceOption) {
+  const name = (province?.name || '').toLowerCase();
+  const isHanoi = name.includes('hà nội');
+  const isKv1 = isHanoi || name.includes('hồ chí minh') || name.includes('tp.hcm') || name.includes('tp. hcm');
+  return {
+    taxRate: isHanoi ? 12.0 : 10.0,
+    plateFee: isKv1 ? 20000000 : 1000000,
+    inspectionFee: 90000,
+    roadFee: 1560000,
+    insuranceFee: 480700,
+  };
 }
 
 export const CreateOrEditFeeModal: React.FC<CreateOrEditFeeModalProps> = ({
@@ -25,16 +39,17 @@ export const CreateOrEditFeeModal: React.FC<CreateOrEditFeeModalProps> = ({
   onSave,
   editingFee,
   provinces,
+  configuredProvinceIds = [],
   isSubmitting,
 }) => {
   const { isDarkMode } = useAdminTheme();
 
   const [provinceId, setProvinceId] = useState<number | ''>('');
   const [taxRate, setTaxRate] = useState<number>(10.0);
-  const [plateFee, setPlateFee] = useState<number>(20000000);
-  const [inspectionFee, setInspectionFee] = useState<number>(340000);
+  const [plateFee, setPlateFee] = useState<number>(1000000);
+  const [inspectionFee, setInspectionFee] = useState<number>(90000);
   const [roadFee, setRoadFee] = useState<number>(1560000);
-  const [insuranceFee, setInsuranceFee] = useState<number>(873400);
+  const [insuranceFee, setInsuranceFee] = useState<number>(480700);
   const [effectiveDate, setEffectiveDate] = useState<string>('2026-01-01');
   const [expiryDate, setExpiryDate] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -50,17 +65,31 @@ export const CreateOrEditFeeModal: React.FC<CreateOrEditFeeModalProps> = ({
       setEffectiveDate(editingFee.effectiveDate || '2026-01-01');
       setExpiryDate(editingFee.expiryDate || '');
     } else {
-      setProvinceId(provinces.length > 0 ? provinces[0].id : '');
-      setTaxRate(10.0);
-      setPlateFee(20000000);
-      setInspectionFee(340000);
-      setRoadFee(1560000);
-      setInsuranceFee(873400);
-      setEffectiveDate('2026-01-01');
+      const firstUnconfigured = provinces.find((p) => !configuredProvinceIds.includes(p.id)) || provinces[0];
+      const defaults = getDefaultRatesForProvince(firstUnconfigured);
+      setProvinceId(firstUnconfigured ? firstUnconfigured.id : '');
+      setTaxRate(defaults.taxRate);
+      setPlateFee(defaults.plateFee);
+      setInspectionFee(defaults.inspectionFee);
+      setRoadFee(defaults.roadFee);
+      setInsuranceFee(defaults.insuranceFee);
+      setEffectiveDate(new Date().toISOString().slice(0, 10));
       setExpiryDate('');
     }
     setErrorMsg(null);
-  }, [editingFee, provinces, isOpen]);
+    // Only re-initialize form values when the modal opens or switches record
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingFee, isOpen]);
+
+  const handleProvinceChange = (newProvinceId: number) => {
+    setProvinceId(newProvinceId);
+    if (!editingFee) {
+      const selected = provinces.find((p) => p.id === newProvinceId);
+      const defaults = getDefaultRatesForProvince(selected);
+      setTaxRate(defaults.taxRate);
+      setPlateFee(defaults.plateFee);
+    }
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -73,6 +102,8 @@ export const CreateOrEditFeeModal: React.FC<CreateOrEditFeeModalProps> = ({
 
   if (!isOpen) return null;
 
+  const isSelectedAlreadyConfigured = !editingFee && provinceId !== '' && configuredProvinceIds.includes(Number(provinceId));
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -81,8 +112,21 @@ export const CreateOrEditFeeModal: React.FC<CreateOrEditFeeModalProps> = ({
       setErrorMsg('Vui lòng chọn tỉnh/thành phố');
       return;
     }
+    if (isSelectedAlreadyConfigured) {
+      const selected = provinces.find((p) => p.id === Number(provinceId));
+      setErrorMsg(`Tỉnh/thành "${selected?.name || ''}" đã có biểu phí. Vui lòng chọn nút Sửa (icon bút chì) trên bảng để chỉnh sửa.`);
+      return;
+    }
     if (taxRate < 0 || taxRate > 100) {
       setErrorMsg('Tỷ lệ lệ phí trước bạ phải từ 0% đến 100%');
+      return;
+    }
+    if (plateFee < 0 || inspectionFee < 0 || roadFee < 0 || insuranceFee < 0) {
+      setErrorMsg('Các khoản lệ phí và phí bắt buộc không được nhỏ hơn 0');
+      return;
+    }
+    if (effectiveDate && expiryDate && expiryDate < effectiveDate) {
+      setErrorMsg('Ngày hết hiệu lực không được nhỏ hơn ngày áp dụng');
       return;
     }
 
@@ -97,7 +141,11 @@ export const CreateOrEditFeeModal: React.FC<CreateOrEditFeeModalProps> = ({
       expiryDate: expiryDate || undefined,
     };
 
-    await onSave(payload);
+    try {
+      await onSave(payload);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không thể lưu biểu phí lăn bánh');
+    }
   };
 
   return createPortal(
@@ -167,7 +215,7 @@ export const CreateOrEditFeeModal: React.FC<CreateOrEditFeeModalProps> = ({
             <select
               value={provinceId}
               disabled={!!editingFee}
-              onChange={(e) => setProvinceId(Number(e.target.value))}
+              onChange={(e) => handleProvinceChange(Number(e.target.value))}
               className={cn(
                 'w-full px-3.5 py-2 text-xs rounded-lg border transition-colors focus:outline-none disabled:opacity-60',
                 isDarkMode
@@ -178,11 +226,14 @@ export const CreateOrEditFeeModal: React.FC<CreateOrEditFeeModalProps> = ({
               <option value="" disabled>
                 -- Chọn tỉnh thành --
               </option>
-              {provinces.map((p) => (
-                <option key={p.id} value={p.id} className={isDarkMode ? 'bg-[#0B1326]' : 'bg-white'}>
-                  {p.name} ({p.region})
-                </option>
-              ))}
+              {provinces.map((p) => {
+                const exists = !editingFee && configuredProvinceIds.includes(p.id);
+                return (
+                  <option key={p.id} value={p.id} className={isDarkMode ? 'bg-[#0B1326]' : 'bg-white'}>
+                    {p.name} ({p.region}){exists ? ' — Đã có biểu phí' : ''}
+                  </option>
+                );
+              })}
             </select>
           </div>
 
