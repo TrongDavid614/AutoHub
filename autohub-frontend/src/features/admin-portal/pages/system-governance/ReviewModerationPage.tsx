@@ -185,7 +185,7 @@ export const ReviewModerationPage: React.FC = () => {
         <div>
           <h1 className={cn('text-xl md:text-2xl font-bold flex items-center gap-2', isDarkMode ? 'text-white' : 'text-slate-900')}>
             <ShieldCheck className="w-6 h-6 text-blue-500" />
-            Kiểm Duyệt Đánh Giá & Nhận Xét Phụ Kiện (F23)
+            Kiểm Duyệt Đánh Giá & Nhận Xét Phụ Kiện
           </h1>
           <p className={cn('text-sm mt-0.5', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
             Kiểm tra nhận xét khách hàng, phát hiện nội dung độc hại/từ khóa cấm và kích hoạt hiển thị công khai trên gian hàng.
