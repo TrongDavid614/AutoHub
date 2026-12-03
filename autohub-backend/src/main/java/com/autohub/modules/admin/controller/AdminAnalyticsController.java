@@ -38,24 +38,42 @@ public class AdminAnalyticsController {
     public ResponseEntity<ApiResponse<AnalyticsOverviewDto>> getAnalyticsOverview() {
         List<NhatKyHanhVi> logs = nhatKyHanhViRepository.findAll();
 
-        // 1. Dwell Time trung bình (trả về 0.0 nếu chưa có dữ liệu)
-        double avgDwell = logs.stream()
+        // 1. Dwell Time trung bình theo từng phiên xem thực tế (gom tổng theo maPhien + thực thể trước khi chia trung bình)
+        Map<String, Integer> dwellBySessionEntity = logs.stream()
                 .filter(l -> l.getThoiGianDungXem() != null && l.getThoiGianDungXem() > 0)
-                .mapToInt(NhatKyHanhVi::getThoiGianDungXem)
+                .collect(Collectors.groupingBy(
+                        l -> {
+                            String session = l.getMaPhien() != null && !l.getMaPhien().isBlank()
+                                    ? l.getMaPhien()
+                                    : "row_" + l.getId();
+                            String entityType = l.getLoaiThucThe() != null ? l.getLoaiThucThe() : "UNKNOWN";
+                            String entityId = l.getMaThucThe() != null ? String.valueOf(l.getMaThucThe()) : "0";
+                            return session + "|" + entityType + "|" + entityId;
+                        },
+                        Collectors.summingInt(NhatKyHanhVi::getThoiGianDungXem)
+                ));
+
+        double avgDwell = dwellBySessionEntity.values().stream()
+                .mapToInt(Integer::intValue)
                 .average()
                 .orElse(0.0);
 
-        // 2. Tỷ lệ tương tác xoay 360 độ (trả về 0.0% nếu chưa có lượt xem)
+        // 2. Tỷ lệ tương tác xoay 360 độ trên tổng lượt xem ô tô (CAR)
         long total360 = logs.stream()
                 .filter(l -> l.getLoaiHanhVi() == LoaiHanhViTracking.INTERACT_360)
                 .count();
 
-        long totalViews = logs.stream()
-                .filter(l -> l.getLoaiHanhVi() == LoaiHanhViTracking.VIEW_PRODUCT)
+        long totalCarViews = logs.stream()
+                .filter(l -> l.getLoaiHanhVi() == LoaiHanhViTracking.VIEW_PRODUCT
+                        && "CAR".equalsIgnoreCase(l.getLoaiThucThe()))
                 .count();
 
-        String interact360Pct = totalViews > 0
-                ? String.format("%.1f%%", (total360 * 100.0) / totalViews)
+        long viewDenominator = totalCarViews > 0
+                ? totalCarViews
+                : logs.stream().filter(l -> l.getLoaiHanhVi() == LoaiHanhViTracking.VIEW_PRODUCT).count();
+
+        String interact360Pct = viewDenominator > 0
+                ? String.format("%.1f%%", Math.min(100.0, (total360 * 100.0) / viewDenominator))
                 : "0.0%";
 
         // 3. Tỷ lệ tương tác công cụ tính phí lăn bánh / trả góp
