@@ -16,8 +16,8 @@ import com.autohub.core.showroom.repository.ShowroomRepository;
 import com.autohub.core.user.entity.NguoiDung;
 import com.autohub.core.user.repository.NguoiDungRepository;
 import com.autohub.modules.admin.dto.*;
+import com.autohub.modules.staff.service.ShiftSwapService;
 import com.autohub.modules.staff.service.StaffScheduleRealtimeService;
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -34,7 +34,6 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -50,50 +49,13 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
     private final YeuCauHoanCocRepository yeuCauHoanCocRepository;
     private final LichHenLaiThuRepository lichHenLaiThuRepository;
     private final StaffScheduleRealtimeService realtimeService;
+    private final ShiftSwapService shiftSwapService;
     private final PasswordEncoder passwordEncoder;
 
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
     private static final LocalTime SHIFT_END_TIME = LocalTime.of(17, 30, 0);
-    private final Map<String, ShiftSwapRequestDto> swapRequestStore = new ConcurrentHashMap<>();
-
-    @PostConstruct
-    public void init() {
-        initSampleSwapRequests();
-    }
-
-    private void initSampleSwapRequests() {
-        swapRequestStore.put("SW-101", ShiftSwapRequestDto.builder()
-                .id("SW-101")
-                .requesterName("Lê Quốc Bảo")
-                .requesterCode("STF-002")
-                .currentDate("29/10/2026")
-                .currentShift("Ca Chiều (14:30 - 21:00)")
-                .targetStaffName("Phạm Hoàng Nam")
-                .targetStaffCode("STF-003")
-                .targetDate("30/10/2026")
-                .targetShift("Ca Sáng (08:00 - 15:00)")
-                .reason("Có lịch đón gia đình từ quê lên bến xe Miền Đông lúc 16h")
-                .status("PENDING")
-                .createdAt(LocalDateTime.now().minusDays(1))
-                .build());
-
-        swapRequestStore.put("SW-102", ShiftSwapRequestDto.builder()
-                .id("SW-102")
-                .requesterName("Vũ Hải Đăng")
-                .requesterCode("STF-007")
-                .currentDate("31/10/2026")
-                .currentShift("Ca Chiều (14:30 - 21:00)")
-                .targetStaffName("Trần Thị Thu Hà")
-                .targetStaffCode("STF-006")
-                .targetDate("01/11/2026")
-                .targetShift("Ca Sáng (08:00 - 15:00)")
-                .reason("Tham gia lớp tập huấn chứng chỉ an toàn pin điện cao áp EV")
-                .status("PENDING")
-                .createdAt(LocalDateTime.now().minusHours(8))
-                .build());
-    }
 
     @Override
     @Transactional(readOnly = true)
@@ -179,9 +141,7 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
             }
         }
 
-        int pendingSwaps = (int) swapRequestStore.values().stream()
-                .filter(r -> "PENDING".equalsIgnoreCase(r.getStatus()))
-                .count();
+        int pendingSwaps = shiftSwapService.countPendingForAdmin(showroomId);
 
         String coverage = totalShifts >= 14 ? "100% Đạt chỉ tiêu" : (totalShifts > 0 ? "85% Phủ ca" : "Chưa xếp ca");
 
@@ -221,6 +181,26 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
         Showroom showroom = showroomRepository.findById(request.getShowroomId())
                 .orElseThrow(() -> new AppException("Không tìm thấy Showroom ID: " + request.getShowroomId()));
 
+        if (staff.getShowroom() != null && !Objects.equals(staff.getShowroom().getId(), showroom.getId())) {
+            throw new AppException("Nhân viên " + staff.getHoTen() + " thuộc showroom "
+                    + staff.getShowroom().getTenShowroom() + ", không thể gán trực tại " + showroom.getTenShowroom() + ".");
+        }
+
+        LocalDateTime nowVn = LocalDateTime.now(VN_ZONE);
+        LocalDate today = nowVn.toLocalDate();
+        LocalTime nowTime = nowVn.toLocalTime();
+        LocalDate targetDate = request.getNgayTruc();
+
+        if (targetDate == null) {
+            throw new AppException("Ngày trực không được để trống.");
+        }
+        if (targetDate.isBefore(today)) {
+            throw new AppException("Không thể phân công nhân viên trực vào ngày trong quá khứ (" + targetDate.format(DATE_FMT) + ").");
+        }
+        if (targetDate.isEqual(today) && !nowTime.isBefore(SHIFT_END_TIME)) {
+            throw new AppException("Đã qua 17:30 (hết giờ Ca Hành Chính hôm nay), không thể thêm nhân viên trực cho ngày hôm nay (" + targetDate.format(DATE_FMT) + ").");
+        }
+
         String normalizedCa = "CA_HANH_CHINH";
 
         // Hard constraint: mỗi nhân viên chỉ có 1 Ca Hành Chính / ngày
@@ -254,6 +234,7 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
         LichTrucNhanVien existing = lichTrucRepository.findById(id)
                 .orElseThrow(() -> new AppException("Không tìm thấy ca trực ID: " + id));
         Long srId = existing.getShowroom() != null ? existing.getShowroom().getId() : null;
+        shiftSwapService.detachDeletedSchedule(id);
         lichTrucRepository.deleteById(id);
         realtimeService.broadcast("SHIFT_DELETED", srId, id);
     }
@@ -514,80 +495,29 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
     }
 
     @Override
-    public List<ShiftSwapRequestDto> getSwapRequests() {
-        return new ArrayList<>(swapRequestStore.values());
-    }
-
-    @Override
-    public ShiftSwapRequestDto createSwapRequest(CreateSwapRequestDto request) {
-        String id = "SW-" + (swapRequestStore.size() + 101);
-
-        NguoiDung reqStaff = nguoiDungRepository.findById(request.getRequesterId()).orElse(null);
-        NguoiDung targetStaff = nguoiDungRepository.findById(request.getTargetStaffId()).orElse(null);
-
-        ShiftSwapRequestDto dto = ShiftSwapRequestDto.builder()
-                .id(id)
-                .requesterId(request.getRequesterId())
-                .requesterName(reqStaff != null ? reqStaff.getHoTen() : "Nhân viên yêu cầu")
-                .requesterCode(reqStaff != null ? "STF-" + String.format("%03d", reqStaff.getId()) : "STF-001")
-                .requesterScheduleId(request.getRequesterScheduleId())
-                .currentDate(LocalDate.now().format(DATE_FMT))
-                .currentShift("Ca Chiều (14:30 - 21:00)")
-                .targetStaffId(request.getTargetStaffId())
-                .targetStaffName(targetStaff != null ? targetStaff.getHoTen() : "Nhân viên nhận đổi")
-                .targetStaffCode(targetStaff != null ? "STF-" + String.format("%03d", targetStaff.getId()) : "STF-002")
-                .targetScheduleId(request.getTargetScheduleId())
-                .targetDate(LocalDate.now().plusDays(1).format(DATE_FMT))
-                .targetShift("Ca Sáng (08:00 - 15:00)")
-                .reason(request.getReason())
-                .status("PENDING")
-                .createdAt(LocalDateTime.now())
-                .build();
-
-        swapRequestStore.put(id, dto);
-        return dto;
+    @Transactional(readOnly = true)
+    public List<ShiftSwapRequestDto> getSwapRequests(Long showroomId) {
+        return shiftSwapService.getSwapRequestsForAdmin(showroomId);
     }
 
     @Override
     @Transactional
-    public ShiftSwapRequestDto approveSwapRequest(String id) {
-        ShiftSwapRequestDto req = swapRequestStore.get(id);
-        if (req == null) {
-            throw new IllegalArgumentException("Không tìm thấy yêu cầu đổi ca: " + id);
-        }
-
-        // Hoán đổi thực tế nếu có Schedule ID
-        if (req.getRequesterScheduleId() != null && req.getTargetScheduleId() != null) {
-            Optional<LichTrucNhanVien> s1Opt = lichTrucRepository.findById(req.getRequesterScheduleId());
-            Optional<LichTrucNhanVien> s2Opt = lichTrucRepository.findById(req.getTargetScheduleId());
-
-            if (s1Opt.isPresent() && s2Opt.isPresent()) {
-                LichTrucNhanVien s1 = s1Opt.get();
-                LichTrucNhanVien s2 = s2Opt.get();
-
-                NguoiDung temp = s1.getNhanVien();
-                s1.setNhanVien(s2.getNhanVien());
-                s2.setNhanVien(temp);
-
-                lichTrucRepository.save(s1);
-                lichTrucRepository.save(s2);
-            }
-        }
-
-        req.setStatus("APPROVED");
-        swapRequestStore.put(id, req);
-        return req;
+    public ShiftSwapRequestDto createSwapRequest(CreateSwapRequestDto request) {
+        return shiftSwapService.createAdminSwapRequest(request);
     }
 
     @Override
-    public ShiftSwapRequestDto rejectSwapRequest(String id) {
-        ShiftSwapRequestDto req = swapRequestStore.get(id);
-        if (req == null) {
-            throw new IllegalArgumentException("Không tìm thấy yêu cầu đổi ca: " + id);
-        }
-        req.setStatus("REJECTED");
-        swapRequestStore.put(id, req);
-        return req;
+    @Transactional
+    public ShiftSwapRequestDto approveSwapRequest(String id, String adminEmail) {
+        NguoiDung adminUser = adminEmail != null ? nguoiDungRepository.findByEmail(adminEmail).orElse(null) : null;
+        return shiftSwapService.approveSwapRequest(id, adminUser);
+    }
+
+    @Override
+    @Transactional
+    public ShiftSwapRequestDto rejectSwapRequest(String id, String adminEmail) {
+        NguoiDung adminUser = adminEmail != null ? nguoiDungRepository.findByEmail(adminEmail).orElse(null) : null;
+        return shiftSwapService.rejectSwapRequest(id, adminUser);
     }
 
     @Override
