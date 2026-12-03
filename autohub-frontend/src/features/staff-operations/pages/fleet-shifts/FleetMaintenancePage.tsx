@@ -6,6 +6,7 @@ import {
   RefreshCw,
   Search,
   History,
+  Plus,
 } from 'lucide-react';
 import { useAdminTheme } from '@/context/AdminThemeContext';
 import { useNotificationDeepLink } from '@/hooks/useNotificationDeepLink';
@@ -253,19 +254,29 @@ export const FleetMaintenancePage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={fetchFleet}
-          className={cn(
-            'px-3.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors',
-            isDarkMode
-              ? 'bg-[#131B2E] border-[#3E4850]/50 hover:bg-[#1C2640] text-slate-200'
-              : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
-          )}
-        >
-          <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} />
-          Làm mới
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Thêm xe
+          </button>
+
+          <button
+            type="button"
+            onClick={fetchFleet}
+            className={cn(
+              'px-3.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors',
+              isDarkMode
+                ? 'bg-[#131B2E] border-[#3E4850]/50 hover:bg-[#1C2640] text-slate-200'
+                : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+            )}
+          >
+            <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} />
+            Làm mới
+          </button>
+        </div>
       </div>
 
       {/* Search & Status Filter */}
