@@ -8,6 +8,7 @@ import com.autohub.core.accessory.repository.ChiTietDonHangRepository;
 import com.autohub.core.accessory.repository.DonHangPhuKienRepository;
 import com.autohub.core.accessory.repository.PhuKienRepository;
 import com.autohub.core.accessory.repository.YeuCauDoiTraRepository;
+import com.autohub.core.car.repository.PhienBanXeRepository;
 import com.autohub.core.car.repository.XeDinhDanhRepository;
 import com.autohub.core.deposit.entity.PhieuDatCoc;
 import com.autohub.core.deposit.entity.YeuCauHoanCoc;
@@ -85,6 +86,7 @@ class StaffListSortingUnitTest {
     @Mock private DonHangPhuKienRepository orderRepository;
     @Mock private ChiTietDonHangRepository orderItemRepository;
     @Mock private LichSuBaoDuongXeDemoRepository maintenanceRepository;
+    @Mock private PhienBanXeRepository phienBanXeRepository;
     @Mock private PhuKienRepository phuKienRepository;
     @Mock private ShowroomRepository showroomRepository;
     @Mock private TonKhoPhuKienShowroomRepository tonKhoPhuKienShowroomRepository;
@@ -185,7 +187,9 @@ class StaffListSortingUnitTest {
         verify(returnRepository).findAllByOrderByNgayGuiDescIdDesc();
         assertTrue(returnRes.getBody().getData().get(0).getCreatedAt().startsWith("2026-12-02T13:00:00"));
 
-        StaffFleetController fleetController = new StaffFleetController(xeDemoRepository, maintenanceRepository, nguoiDungRepository);
+        StaffFleetController fleetController = new StaffFleetController(
+                xeDemoRepository, maintenanceRepository, nguoiDungRepository, phienBanXeRepository, showroomRepository
+        );
         XeDemo demo = XeDemo.builder().bienSo("51K-999.99").trangThai(TrangThaiXeDemo.SAN_SANG).build();
         demo.setId(50L);
         when(xeDemoRepository.findAllByOrderByIdDesc()).thenReturn(List.of(demo));

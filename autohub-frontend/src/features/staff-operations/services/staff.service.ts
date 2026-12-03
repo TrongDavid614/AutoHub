@@ -8,6 +8,8 @@ import type {
   DemoCarOption,
   DemoFleetCar,
   DemoMaintenanceRecord,
+  StaffCarModelOption,
+  CreateDemoFleetCarPayload,
   StaffDepositRecord,
   StaffFulfillmentOrder,
   StaffProfile,
@@ -209,6 +211,18 @@ export const staffService = {
     const res = await axiosClient.get<ApiResponse<DemoFleetCar[]>>(ENDPOINTS.FLEET);
     const apiRes = res as unknown as ApiResponse<DemoFleetCar[]>;
     return apiRes.data || [];
+  },
+
+  async getDemoCarModels(): Promise<StaffCarModelOption[]> {
+    const res = await axiosClient.get<ApiResponse<StaffCarModelOption[]>>(`${ENDPOINTS.FLEET}/car-models`);
+    const apiRes = res as unknown as ApiResponse<StaffCarModelOption[]>;
+    return apiRes.data || [];
+  },
+
+  async createDemoCar(payload: CreateDemoFleetCarPayload): Promise<DemoFleetCar> {
+    const res = await axiosClient.post<ApiResponse<DemoFleetCar>>(ENDPOINTS.FLEET, payload);
+    const apiRes = res as unknown as ApiResponse<DemoFleetCar>;
+    return apiRes.data;
   },
 
   async getDemoMaintenanceHistory(): Promise<DemoMaintenanceRecord[]> {
