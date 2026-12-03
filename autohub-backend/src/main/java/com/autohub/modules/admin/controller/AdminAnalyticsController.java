@@ -76,9 +76,13 @@ public class AdminAnalyticsController {
                 ? String.format("%.1f%%", Math.min(100.0, (total360 * 100.0) / viewDenominator))
                 : "0.0%";
 
-        // 3. Tỷ lệ tương tác công cụ tính phí lăn bánh / trả góp
-        long totalLogs = logs.size();
-        long calculatorCount = logs.stream()
+        // 3. Tỷ lệ phiên có tương tác công cụ tính phí lăn bánh / trả góp (tính theo maPhien để không bị loãng bởi heartbeat)
+        long totalSessions = logs.stream()
+                .map(l -> l.getMaPhien() != null && !l.getMaPhien().isBlank() ? l.getMaPhien() : "row_" + l.getId())
+                .distinct()
+                .count();
+
+        long calculatorSessions = logs.stream()
                 .filter(l -> {
                     if (l.getLoaiHanhVi() == LoaiHanhViTracking.CALCULATE_ESTIMATOR) {
                         return true;
@@ -97,10 +101,12 @@ public class AdminAnalyticsController {
                     }
                     return false;
                 })
+                .map(l -> l.getMaPhien() != null && !l.getMaPhien().isBlank() ? l.getMaPhien() : "row_" + l.getId())
+                .distinct()
                 .count();
 
-        String calculatorLoanPct = totalLogs > 0
-                ? String.format("%.1f%%", (calculatorCount * 100.0) / totalLogs)
+        String calculatorLoanPct = totalSessions > 0
+                ? String.format("%.1f%%", Math.min(100.0, (calculatorSessions * 100.0) / totalSessions))
                 : "0.0%";
 
         // 4. Số lượt hỏi đáp Trợ lý AI và độ trễ phản hồi trung bình (ms)
