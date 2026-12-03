@@ -82,11 +82,11 @@ export const useAdminCarMaster = () => {
       const res = await adminCarService.syncVectorDb();
       setSyncResult(res);
       setSyncSuccess(true);
-      showToast(res.message || 'Đã đồng bộ vector database cho AI thành công', 'success');
+      showToast(res.message || 'Đã kiểm tra dữ liệu AI thành công', 'success');
       await fetchCars(page, pageSize, search, selectedBrandId);
       setTimeout(() => setSyncSuccess(false), 6000);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Lỗi đồng bộ vector database';
+      const msg = err instanceof Error ? err.message : 'Lỗi kiểm tra dữ liệu AI';
       showToast(msg, 'error');
     } finally {
       setIsSyncing(false);

@@ -2,6 +2,7 @@ package com.autohub.modules.admin.controller;
 
 import com.autohub.common.dto.ApiResponse;
 import com.autohub.common.dto.PageResponseDto;
+import com.autohub.core.accessory.repository.PhuKienRepository;
 import com.autohub.core.car.entity.DongXe;
 import com.autohub.core.car.entity.HangXe;
 import com.autohub.core.car.entity.HinhAnhXe;
@@ -11,9 +12,11 @@ import com.autohub.core.car.repository.HangXeRepository;
 import com.autohub.core.car.repository.HinhAnhXeRepository;
 import com.autohub.core.car.repository.PhienBanXeRepository;
 import com.autohub.core.enums.TrangThaiXeDemo;
+import com.autohub.core.pricing.repository.BieuPhiLanBanhRepository;
 import com.autohub.core.showroom.entity.Showroom;
 import com.autohub.core.showroom.entity.XeDemo;
 import com.autohub.core.showroom.repository.ShowroomRepository;
+import com.autohub.core.showroom.repository.TonKhoXeRepository;
 import com.autohub.core.showroom.repository.XeDemoRepository;
 import com.autohub.modules.admin.dto.AdminCarMasterItemDto;
 import com.autohub.modules.admin.dto.CreateCarMasterRequest;
@@ -43,9 +46,9 @@ public class AdminCarMasterController {
     private final XeDemoRepository xeDemoRepository;
     private final HinhAnhXeRepository hinhAnhXeRepository;
     private final ShowroomRepository showroomRepository;
-
-    private volatile LocalDateTime lastVectorSyncedAt = LocalDateTime.now().minusHours(2);
-    private volatile int lastVectorLatencyMs = 18;
+    private final TonKhoXeRepository tonKhoXeRepository;
+    private final BieuPhiLanBanhRepository bieuPhiLanBanhRepository;
+    private final PhuKienRepository phuKienRepository;
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponseDto<AdminCarMasterItemDto>>> getCarMasterList(
@@ -314,19 +317,23 @@ public class AdminCarMasterController {
     public ResponseEntity<ApiResponse<VectorSyncResponse>> syncVectorDatabase() {
         long startTime = System.currentTimeMillis();
 
-        List<PhienBanXe> activeCars = phienBanXeRepository.findAll().stream()
-                .filter(c -> !c.isDeleted() && c.isDangHoatDong())
-                .toList();
+        long activeCarCount = phienBanXeRepository.countByIsDeletedFalseAndDangHoatDongTrue();
+        long inventoryCount = tonKhoXeRepository.count();
+        long feeTableCount = bieuPhiLanBanhRepository.count();
+        long accessoryCount = phuKienRepository.count();
 
-        long duration = System.currentTimeMillis() - startTime;
-        lastVectorLatencyMs = (int) Math.max(duration, 1);
-        lastVectorSyncedAt = LocalDateTime.now();
+        int latencyMs = (int) Math.max(System.currentTimeMillis() - startTime, 1);
+        LocalDateTime checkedAt = LocalDateTime.now();
 
         VectorSyncResponse res = VectorSyncResponse.builder()
-                .totalSynced(activeCars.size())
-                .latencyMs(lastVectorLatencyMs)
-                .syncedAt(lastVectorSyncedAt)
-                .message("Đã kiểm tra dữ liệu thực tế (" + activeCars.size() + " phiên bản xe khả dụng) và 4 Tools Spring AI trên AutoHubDB (dbo.phien_ban_xe, dbo.ton_kho_xe, dbo.bieu_phi_lan_banh, dbo.phu_kien) trong " + lastVectorLatencyMs + "ms. Trợ lý AI sẵn sàng phục vụ thời gian thực!")
+                .totalSynced((int) activeCarCount)
+                .latencyMs(latencyMs)
+                .syncedAt(checkedAt)
+                .message("Đã kiểm tra dữ liệu thực tế trên AutoHubDB trong " + latencyMs + "ms: "
+                        + activeCarCount + " phiên bản xe khả dụng (dbo.phien_ban_xe), "
+                        + inventoryCount + " bản ghi tồn kho (dbo.ton_kho_xe), "
+                        + feeTableCount + " biểu phí lăn bánh (dbo.bieu_phi_lan_banh), "
+                        + accessoryCount + " phụ kiện (dbo.phu_kien). Trợ lý AI AutoHub (Google Gemini) sẵn sàng truy vấn thời gian thực!")
                 .build();
 
         return ResponseEntity.ok(ApiResponse.ok(res, "Kiểm tra dữ liệu Spring AI thành công"));
@@ -372,10 +379,10 @@ public class AdminCarMasterController {
                 .rawDeposit(car.getMucTienCoc())
                 .demoCount(demoCount + " Xe sẵn sàng")
                 .demoCountNumber(demoCount)
-                .vectorStatus("Đã Đồng Bộ Vector (" + lastVectorLatencyMs + "ms)")
-                .isVectorSynced(true)
-                .vectorLatencyMs(lastVectorLatencyMs)
-                .lastVectorSyncAt(lastVectorSyncedAt)
+                .vectorStatus(car.isDangHoatDong() ? "Khả dụng cho AI Tools" : "Tạm ẩn khỏi AI")
+                .isVectorSynced(car.isDangHoatDong())
+                .vectorLatencyMs(null)
+                .lastVectorSyncAt(null)
                 .status(car.isDangHoatDong() ? "Đang mở bán" : "Ngừng kinh doanh")
                 .active(car.isDangHoatDong())
                 .releaseYear(car.getNamSanXuat())
