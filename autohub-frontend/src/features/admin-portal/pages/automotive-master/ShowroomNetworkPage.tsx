@@ -120,14 +120,6 @@ export const ShowroomNetworkPage: React.FC = () => {
             <h1 className={cn('text-xl md:text-2xl font-bold', isDarkMode ? 'text-white' : 'text-slate-900')}>
               Mạng Lưới Showroom & Phân Bổ Tồn Kho Khu Vực
             </h1>
-            <span
-              className={cn(
-                'text-[10px] font-mono px-2 py-0.5 rounded-full font-bold',
-                isDarkMode ? 'bg-[#171F33] text-[#89CEFF]' : 'bg-blue-100 text-blue-700'
-              )}
-            >
-              UC22 OPERATIONS
-            </span>
           </div>
           <p className={cn('text-sm mt-0.5', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
             Quản lý chi nhánh showroom toàn quốc, điều phối đội xe Demo trải nghiệm và phân bổ tồn kho xe vật lý.
