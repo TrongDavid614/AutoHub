@@ -91,6 +91,7 @@ export const API_CONFIG = {
       USERS_STATS: '/admin/users/stats',
       REFUNDS: '/admin/refunds',
       VOUCHERS: '/admin/vouchers',
+      VOUCHERS_STATS: '/admin/vouchers/stats',
       FEE_TABLE: '/admin/registration-fees',
       FEES_STATS: '/admin/registration-fees/stats',
       CARS: '/admin/cars',

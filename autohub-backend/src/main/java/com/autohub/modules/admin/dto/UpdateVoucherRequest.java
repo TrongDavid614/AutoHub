@@ -19,7 +19,7 @@ public class UpdateVoucherRequest {
     @Max(value = 100, message = "Phần trăm giảm tối đa là 100%")
     private Double discountPercent;
 
-    @DecimalMin(value = "0.0", message = "Mức giảm tối đa không được âm")
+    @DecimalMin(value = "1.0", message = "Mức giảm tối đa phải lớn hơn 0 ₫")
     private BigDecimal maxDiscountAmount;
 
     private LocalDate expiryDate;
