@@ -239,7 +239,7 @@ export const TestDriveSchedulePage: React.FC = () => {
             Điều Phối & Đánh Giá Ca Lái Thử Showroom (UC21)
           </h1>
           <p className={cn('text-sm mt-0.5', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
-            Dữ liệu trực tiếp từ SQL Server: Kiểm tra cam kết GPLX, gán biển số xe demo và ghi nhận mức độ hài lòng khách hàng.
+            Kiểm tra cam kết GPLX, gán biển số xe demo và ghi nhận mức độ hài lòng khách hàng.
           </p>
         </div>
 
