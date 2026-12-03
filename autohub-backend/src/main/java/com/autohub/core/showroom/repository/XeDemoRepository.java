@@ -14,6 +14,7 @@ public interface XeDemoRepository extends JpaRepository<XeDemo, Long> {
     List<XeDemo> findByPhienBanXeId(Long phienBanXeId);
     long countByPhienBanXeIdAndTrangThaiAndDangHoatDongTrue(Long phienBanXeId, TrangThaiXeDemo trangThai);
 
+    List<XeDemo> findAllByOrderByIdDesc();
     List<XeDemo> findByShowroomIdOrderByIdDesc(Long showroomId);
     java.util.Optional<XeDemo> findByBienSoIgnoreCase(String bienSo);
     long countByShowroomId(Long showroomId);

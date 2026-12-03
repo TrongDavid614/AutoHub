@@ -696,38 +696,15 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
     }
 
     private String resolveRole(NguoiDung u) {
-        if (u == null) return "SALES";
-        String name = (u.getHoTen() != null ? u.getHoTen().toLowerCase() : "");
-        String email = (u.getEmail() != null ? u.getEmail().toLowerCase() : "");
-
-        if (name.contains("quản trị") || name.contains("tuấn") || email.contains("quantri") || email.contains("supervisor")) {
-            return "SUPERVISOR";
-        }
-        if (name.contains("nam") || name.contains("đăng") || email.contains("lai_thu") || email.contains("testdrive")) {
-            return "TEST_DRIVE";
-        }
-        if (name.contains("khôi") || name.contains("thảo") || email.contains("kho") || email.contains("warehouse")) {
-            return "WAREHOUSE";
-        }
         return "SALES";
     }
 
     private String resolveRoleLabel(String role) {
-        switch (role) {
-            case "SUPERVISOR": return "Trưởng Ca Showroom";
-            case "TEST_DRIVE": return "Điều Phối Lái Thử";
-            case "WAREHOUSE": return "Kho & Đóng Gói Phụ Kiện";
-            default: return "Tư Vấn Bán Hàng";
-        }
+        return "Tư Vấn Bán Hàng";
     }
 
     private String resolveAvatarColor(String role) {
-        switch (role) {
-            case "SUPERVISOR": return "bg-emerald-600";
-            case "TEST_DRIVE": return "bg-cyan-600";
-            case "WAREHOUSE": return "bg-amber-600";
-            default: return "bg-blue-600";
-        }
+        return "bg-blue-600";
     }
 
     private String normalizeCaTruc(String input) {

@@ -6,9 +6,10 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAdminTheme } from '@/context/AdminThemeContext';
+import { useNotificationDeepLink } from '@/hooks/useNotificationDeepLink';
 import { staffService } from '@/features/staff-operations/services/staff.service';
 import type { StaffRefundDocket } from '@/types/staff.types';
-import { cn, formatCurrencyVND } from '@/lib/utils';
+import { cn, compareNewestDesc, formatCurrencyVND } from '@/lib/utils';
 
 export const StaffRefundDocketPage: React.FC = () => {
   const { isDarkMode } = useAdminTheme();
@@ -21,6 +22,25 @@ export const StaffRefundDocketPage: React.FC = () => {
   const [rejectModal, setRejectModal] = useState<{ docketId: string } | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const highlightedId = useNotificationDeepLink(dockets, {
+    onBeforeHighlight: (d) => {
+      const normalized = d.status === 'PENDING' ? 'REFUND_REQUESTED' : d.status;
+      if (
+        normalized === 'REFUND_REQUESTED' ||
+        normalized === 'VERIFIED' ||
+        normalized === 'REFUNDED' ||
+        normalized === 'REJECTED'
+      ) {
+        setActiveTab(normalized);
+      } else {
+        setActiveTab('ALL');
+      }
+    },
+    onOpen: (d) => {
+      setSelectedDocket(d);
+    },
+  });
 
   const showToast = (type: 'success' | 'error', message: string) => {
     setToast({ type, message });
@@ -63,15 +83,17 @@ export const StaffRefundDocketPage: React.FC = () => {
     };
   }, []);
 
-  const filteredDockets = (dockets ?? []).filter((d) => {
-    const normalizedStatus = d.status === 'PENDING' ? 'REFUND_REQUESTED' : d.status;
-    const matchTab = activeTab === 'ALL' || normalizedStatus === activeTab;
-    const matchSearch =
-      d.customerName.toLowerCase().includes(search.toLowerCase()) ||
-      d.depositCode.toLowerCase().includes(search.toLowerCase()) ||
-      d.identityCardNumber.includes(search);
-    return matchTab && matchSearch;
-  });
+  const filteredDockets = (dockets ?? [])
+    .filter((d) => {
+      const normalizedStatus = d.status === 'PENDING' ? 'REFUND_REQUESTED' : d.status;
+      const matchTab = activeTab === 'ALL' || normalizedStatus === activeTab;
+      const matchSearch =
+        d.customerName.toLowerCase().includes(search.toLowerCase()) ||
+        d.depositCode.toLowerCase().includes(search.toLowerCase()) ||
+        d.identityCardNumber.includes(search);
+      return matchTab && matchSearch;
+    })
+    .sort((a, b) => compareNewestDesc(a, b, (d) => [d.createdAt, d.submittedAt]));
 
   const handleVerifyDocket = async (id: string) => {
     try {
@@ -210,9 +232,11 @@ export const StaffRefundDocketPage: React.FC = () => {
           {filteredDockets.map((item) => (
             <div
               key={item.id}
+              id={`notif-target-${item.id}`}
               className={cn(
                 'p-5 rounded-xl border space-y-3 transition-all hover:shadow-md cursor-pointer flex flex-col justify-between',
-                isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40' : 'bg-white border-slate-200'
+                isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40' : 'bg-white border-slate-200',
+                highlightedId === item.id && 'ring-2 ring-blue-500 border-blue-500'
               )}
               onClick={() => setSelectedDocket(item)}
             >

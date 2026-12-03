@@ -283,9 +283,9 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
                     : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500'
                 )}
               >
-                <option value={1}>Showroom Cầu Giấy (Hà Nội)</option>
-                <option value={2}>Showroom Sài Gòn Central (Q.7, TP.HCM)</option>
-                <option value={3}>Showroom Đà Nẵng Riverside (Đà Nẵng)</option>
+                <option value={1}>AutoHub Flagship Mỹ Đình - Hà Nội</option>
+                <option value={2}>AutoHub Quận 7 - TP. Hồ Chí Minh</option>
+                <option value={3}>AutoHub Cẩm Lệ - Đà Nẵng</option>
               </select>
             </div>
           )}

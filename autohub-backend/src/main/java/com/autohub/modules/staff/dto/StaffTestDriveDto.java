@@ -17,6 +17,7 @@ public class StaffTestDriveDto {
     private String carModel;
     private Long phienBanId;
     private Long showroomId;
+    private String createdAt;
     private String scheduledTime;
     private String pickupLocation;
     private boolean licenseVerified;

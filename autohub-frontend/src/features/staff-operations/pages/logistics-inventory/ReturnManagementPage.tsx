@@ -6,9 +6,10 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useAdminTheme } from '@/context/AdminThemeContext';
+import { useNotificationDeepLink } from '@/hooks/useNotificationDeepLink';
 import { staffService } from '@/features/staff-operations/services/staff.service';
 import type { StaffReturnItem } from '@/types/staff.types';
-import { cn } from '@/lib/utils';
+import { cn, compareNewestDesc } from '@/lib/utils';
 
 export const ReturnManagementPage: React.FC = () => {
   const { isDarkMode } = useAdminTheme();
@@ -66,23 +67,38 @@ export const ReturnManagementPage: React.FC = () => {
   }, []);
 
   const filteredItems = useMemo(() => {
-    return (returnItems ?? []).filter((item) => {
-      const matchTab = activeTab === 'ALL' || item.status === activeTab;
-      const matchQuery =
-        !searchQuery ||
-        item.rmaCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.originalOrderCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.customerPhone.includes(searchQuery) ||
-        item.accessoryName.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchTab && matchQuery;
-    });
+    return (returnItems ?? [])
+      .filter((item) => {
+        const matchTab = activeTab === 'ALL' || item.status === activeTab;
+        const matchQuery =
+          !searchQuery ||
+          item.rmaCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          item.originalOrderCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          item.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          item.customerPhone.includes(searchQuery) ||
+          item.accessoryName.toLowerCase().includes(searchQuery.toLowerCase());
+        return matchTab && matchQuery;
+      })
+      .sort((a, b) => compareNewestDesc(a, b, (item) => [item.createdAt, item.requestedAt]));
   }, [returnItems, activeTab, searchQuery]);
 
   const handleOpenInspection = (item: StaffReturnItem) => {
     setSelectedItem(item);
     setInspectionNote(item.inspectionNotes || '');
   };
+
+  const highlightedId = useNotificationDeepLink(returnItems, {
+    onBeforeHighlight: (item) => {
+      if (item.status === 'RETURN_REQUESTED' || item.status === 'APPROVED' || item.status === 'COMPLETED') {
+        setActiveTab(item.status);
+      } else {
+        setActiveTab('ALL');
+      }
+    },
+    onOpen: (item) => {
+      handleOpenInspection(item);
+    },
+  });
 
   const handleResolve = async (id: string, resolution: 'REPLACE_NEW' | 'REFUND_MONEY' | 'REJECT') => {
     if (isSubmitting) return;
@@ -226,9 +242,11 @@ export const ReturnManagementPage: React.FC = () => {
           {filteredItems.map((item) => (
             <div
               key={item.id}
+              id={`notif-target-${item.id}`}
               className={cn(
                 'p-5 rounded-xl border space-y-3 transition-all hover:shadow-md flex flex-col justify-between',
-                isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40' : 'bg-white border-slate-200'
+                isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40' : 'bg-white border-slate-200',
+                highlightedId === item.id && 'ring-2 ring-blue-500 border-blue-500'
               )}
             >
               <div>

@@ -8,9 +8,10 @@ import {
   History,
 } from 'lucide-react';
 import { useAdminTheme } from '@/context/AdminThemeContext';
+import { useNotificationDeepLink } from '@/hooks/useNotificationDeepLink';
 import { staffService } from '@/features/staff-operations/services/staff.service';
 import type { DemoFleetCar } from '@/types/staff.types';
-import { cn } from '@/lib/utils';
+import { cn, compareNewestDesc } from '@/lib/utils';
 
 export const FleetMaintenancePage: React.FC = () => {
   const { isDarkMode } = useAdminTheme();
@@ -33,6 +34,18 @@ export const FleetMaintenancePage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [completingCarId, setCompletingCarId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const highlightedId = useNotificationDeepLink(fleet, {
+    onBeforeHighlight: (car) => {
+      setStatusFilter(car.status);
+    },
+    onOpen: (car) => {
+      if (car.status !== 'BAO_DUONG') {
+        setSelectedCarForMaintenance(car);
+        setExpectedReturnDate('');
+      }
+    },
+  });
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ type, message });
@@ -58,16 +71,18 @@ export const FleetMaintenancePage: React.FC = () => {
   }, [fetchFleet]);
 
   const filteredFleet = useMemo(() => {
-    return (fleet ?? []).filter((car) => {
-      const matchStatus = statusFilter === 'ALL' || car.status === statusFilter;
-      const q = searchQuery.trim().toLowerCase();
-      const matchQuery =
-        !q ||
-        car.licensePlate.toLowerCase().includes(q) ||
-        car.carModel.toLowerCase().includes(q) ||
-        (car.showroomName || '').toLowerCase().includes(q);
-      return matchStatus && matchQuery;
-    });
+    return (fleet ?? [])
+      .filter((car) => {
+        const matchStatus = statusFilter === 'ALL' || car.status === statusFilter;
+        const q = searchQuery.trim().toLowerCase();
+        const matchQuery =
+          !q ||
+          car.licensePlate.toLowerCase().includes(q) ||
+          car.carModel.toLowerCase().includes(q) ||
+          (car.showroomName || '').toLowerCase().includes(q);
+        return matchStatus && matchQuery;
+      })
+      .sort((a, b) => compareNewestDesc(a, b, () => []));
   }, [fleet, searchQuery, statusFilter]);
 
   const handleConfirmMaintenance = async () => {
@@ -255,9 +270,11 @@ export const FleetMaintenancePage: React.FC = () => {
           {filteredFleet.map((car) => (
             <div
               key={car.id}
+              id={`notif-target-${car.id}`}
               className={cn(
                 'p-5 rounded-xl border space-y-3 transition-all hover:shadow-md flex flex-col justify-between',
-                isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40' : 'bg-white border-slate-200'
+                isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40' : 'bg-white border-slate-200',
+                highlightedId === car.id && 'ring-2 ring-amber-500 border-amber-500'
               )}
             >
               <div>
@@ -470,7 +487,9 @@ export const FleetMaintenancePage: React.FC = () => {
               {(selectedCarForHistory.maintenanceHistory ?? []).length === 0 ? (
                 <p className="text-center text-slate-400 py-6">Chưa có lịch sử bảo dưỡng nào được ghi nhận.</p>
               ) : (
-                (selectedCarForHistory.maintenanceHistory ?? []).map((rec) => (
+                [...(selectedCarForHistory.maintenanceHistory ?? [])]
+                  .sort((a, b) => compareNewestDesc(a, b, (rec) => [rec.startDate]))
+                  .map((rec) => (
                   <div
                     key={rec.id}
                     className={cn(

@@ -84,10 +84,11 @@ public class AiOrchestratorService {
         log.info("[AiOrchestrator] Quyết định điều hướng: Intent={}, sortOrder={}", decision.intent(),
                 decision.sortOrder());
 
-        // Không kế thừa ngữ cảnh xe cũ khi người dùng hỏi toàn bộ danh mục / danh sách
-        // xe
+        // Không kế thừa ngữ cảnh xe cũ khi hỏi danh mục xe mới hoặc khi đang mua/tra cứu phụ kiện/dụng cụ
         String pLower = prompt.toLowerCase();
-        boolean isPriceRankingOrNewCatalog = "PRICE_DESC".equalsIgnoreCase(decision.sortOrder())
+        boolean isAccessoryFlow = decision.intent() == AiIntent.ACCESSORY_COMPATIBILITY;
+        boolean isPriceRankingOrNewCatalog = isAccessoryFlow
+                || "PRICE_DESC".equalsIgnoreCase(decision.sortOrder())
                 || "PRICE_ASC".equalsIgnoreCase(decision.sortOrder())
                 || pLower.contains("danh sách")
                 || pLower.contains("tất cả")
@@ -200,7 +201,20 @@ public class AiOrchestratorService {
                     .trim();
         }
 
-        // Với các câu hỏi tư vấn xe, lăn bánh, tồn kho, cọc xe, phụ kiện: Giữ nguyên
+        if (decision.intent() == AiIntent.ACCESSORY_COMPATIBILITY) {
+            StringBuilder accPrompt = new StringBuilder();
+            accPrompt.append(AiConfig.SYSTEM_PROMPT).append("\n\n");
+            accPrompt.append("DỮ LIỆU ĐỐI SOÁT THỜI GIAN THỰC TỪ CSDL PHỤ KIỆN / DỤNG CỤ (dbo.phu_kien):\n");
+            accPrompt.append(retrievedContext != null ? retrievedContext : "").append("\n\n");
+            accPrompt.append("HƯỚNG DẪN BẮT BUỘC:\n");
+            accPrompt.append("1. Khách hàng đang hỏi mua/tìm Dụng cụ & Phụ kiện ô tô, KHÔNG hỏi mua xe ô tô.\n");
+            accPrompt.append("2. Chỉ giới thiệu và báo giá đúng các dụng cụ/phụ kiện có trong dữ liệu ở trên, tập trung vào [DỤNG CỤ TRỌNG TÂM #1] đã gắn vào thẻ bên dưới.\n");
+            accPrompt.append("3. TUYỆT ĐỐI KHÔNG tự ý gợi ý xe ô tô hay sản phẩm khác không khớp yêu cầu khách hàng.\n");
+            accPrompt.append("4. Trình bày ngắn gọn, rõ tên sản phẩm, giá VNĐ, công dụng/thông số và tình trạng còn hàng.");
+            return accPrompt.toString();
+        }
+
+        // Với các câu hỏi tư vấn xe, lăn bánh, tồn kho, cọc xe: Giữ nguyên
         // grounding CSDL nghiêm ngặt
         StringBuilder sb = new StringBuilder();
         sb.append(AiConfig.SYSTEM_PROMPT).append("\n\n");

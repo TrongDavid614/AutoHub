@@ -69,6 +69,10 @@ public class AiChatMessageDto {
     @AllArgsConstructor
     public static class AiRecommendedAccessoryDto {
         private Long accessoryId;
+        private Long categoryId;
+        private String categoryName;
+        private String brand;
+        private Integer stockQuantity;
         private Double matchPercentage;
         private String badgeTitle;
         private String name;

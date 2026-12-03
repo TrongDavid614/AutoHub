@@ -34,6 +34,7 @@ export interface WorkspaceUrgentDeposit {
   remainingSeconds: number;
   assignedVin?: string | null;
   status: string;
+  createdAt?: string;
 }
 
 export interface WorkspaceSidebarCounts {
@@ -84,6 +85,7 @@ export interface TodayTimelineSlot {
   customerPhone: string;
   staffName: string;
   status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'PENDING' | 'CONFIRMED' | 'CANCELLED' | string;
+  createdAt?: string;
 }
 
 export interface ConsultationLead {
@@ -125,6 +127,7 @@ export interface StaffTestDriveBooking {
   phienBanId?: number;
   showroomId?: number;
   preferredTime?: string;
+  createdAt?: string;
   scheduledTime?: string;
   locationType?: 'SHOWROOM' | 'HOME';
   pickupLocation?: string;
@@ -152,6 +155,7 @@ export interface StaffDepositRecord {
   assignedVin?: string;
   sepayTxnRef: string;
   status: 'PAID' | 'VIN_ASSIGNED' | 'CONTRACT_SIGNED' | 'COMPLETED' | 'REFUND_REQUESTED' | 'REFUNDED';
+  createdAt?: string;
 }
 
 export interface StaffRefundDocket {
@@ -168,6 +172,7 @@ export interface StaffRefundDocket {
   bankName: string;
   bankAccountNumber: string;
   bankAccountHolder: string;
+  createdAt?: string;
   submittedAt: string;
   rejectionLetterFileName?: string;
   evidenceUrls?: string[];
@@ -198,6 +203,7 @@ export interface StaffFulfillmentOrder {
     price: number;
   }[];
   trackingNumber?: string;
+  shippedAt?: string;
   courier?: string;
 }
 
@@ -212,6 +218,7 @@ export interface StaffReturnItem {
   desiredResolution?: string;
   newTrackingNumber?: string;
   reason: string;
+  createdAt?: string;
   requestedAt: string;
   evidenceImages: string[];
   inspectionNotes?: string;
@@ -338,4 +345,42 @@ export interface StaffAiReplySuggestionDto {
   suggestedReply: string;
   stockNote: string;
   latencyMs: number;
+}
+
+export type StaffNotificationCategory =
+  | 'DEPOSIT'
+  | 'REFUND'
+  | 'CONSULTATION'
+  | 'TEST_DRIVE'
+  | 'FULFILLMENT'
+  | 'RETURN'
+  | 'FLEET';
+
+export type StaffNotificationPriority = 'CRITICAL' | 'HIGH' | 'NORMAL';
+export type StaffNotificationPriorityGroup = 'RED' | 'NORMAL';
+
+export interface StaffNotificationItem {
+  id: string;
+  entityId: string;
+  type: string;
+  category: StaffNotificationCategory;
+  priority: StaffNotificationPriority;
+  priorityGroup: StaffNotificationPriorityGroup;
+  badgeLabel: string;
+  title: string;
+  subtitle: string;
+  targetPath: string;
+  dueAt?: string | null;
+  createdAt?: string | null;
+  overdue: boolean;
+}
+
+export interface StaffNotificationsResponse {
+  count: number;
+  urgentCount: number;
+  remainingCount: number;
+  items: StaffNotificationItem[];
+  allowedCategories: StaffNotificationCategory[];
+  etag: string;
+  generatedAt: string;
 }

@@ -10,10 +10,11 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useAdminTheme } from '@/context/AdminThemeContext';
+import { useNotificationDeepLink } from '@/hooks/useNotificationDeepLink';
 import { useStaffDepositAudit } from '@/features/staff-operations/hooks/useStaffDepositAudit';
 import { DepositCountdownBadge } from '@/features/staff-operations/components/DepositCountdownBadge';
 import type { StaffDepositRecord } from '@/types/staff.types';
-import { cn, formatCurrencyVND } from '@/lib/utils';
+import { cn, compareNewestDesc, formatCurrencyVND } from '@/lib/utils';
 
 export const DepositAuditPage: React.FC = () => {
   const { isDarkMode } = useAdminTheme();
@@ -61,6 +62,16 @@ export const DepositAuditPage: React.FC = () => {
     await fetchAvailableVins(deposit.id);
   };
 
+  const highlightedId = useNotificationDeepLink(deposits ?? [], {
+    onOpen: (deposit) => {
+      if (!deposit.assignedVin) {
+        void handleOpenAssignVin(deposit);
+      } else if (deposit.status !== 'CONTRACT_SIGNED' && deposit.status !== 'COMPLETED') {
+        setConfirmSignModal({ depositId: deposit.id, customerName: deposit.customerName });
+      }
+    },
+  });
+
   const handleAssignVinSubmit = async (vin: string) => {
     if (!selectedDepositForVin || isAssigning) return;
     setIsAssigning(true);
@@ -91,12 +102,14 @@ export const DepositAuditPage: React.FC = () => {
     }
   };
 
-  const filteredDeposits = (deposits ?? []).filter((d) =>
-    d.customerName.toLowerCase().includes(search.toLowerCase()) ||
-    d.depositCode.toLowerCase().includes(search.toLowerCase()) ||
-    d.identityCardNumber.includes(search) ||
-    d.carModel.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredDeposits = (deposits ?? [])
+    .filter((d) =>
+      d.customerName.toLowerCase().includes(search.toLowerCase()) ||
+      d.depositCode.toLowerCase().includes(search.toLowerCase()) ||
+      d.identityCardNumber.includes(search) ||
+      d.carModel.toLowerCase().includes(search.toLowerCase())
+    )
+    .sort((a, b) => compareNewestDesc(a, b, (d) => [d.createdAt]));
 
   return (
     <div
@@ -244,9 +257,11 @@ export const DepositAuditPage: React.FC = () => {
               {filteredDeposits.map((item) => (
                 <tr
                   key={item.id}
+                  id={`notif-target-${item.id}`}
                   className={cn(
                     'hover:bg-slate-50/50 dark:hover:bg-[#131B2E]/50 transition-colors',
-                    isDarkMode ? 'bg-[#0B1326]' : 'bg-white'
+                    isDarkMode ? 'bg-[#0B1326]' : 'bg-white',
+                    highlightedId === item.id && 'ring-2 ring-inset ring-blue-500 bg-blue-50/40 dark:bg-blue-950/30'
                   )}
                 >
                   <td className="py-3.5 px-4 font-mono font-bold text-blue-600 dark:text-[#89CEFF]">

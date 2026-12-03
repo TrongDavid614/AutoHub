@@ -8,19 +8,13 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Car,
-  Package,
-  ShieldAlert,
   ArrowRightLeft,
   FileSpreadsheet,
   X,
-  Sparkles,
   Trash2,
   Phone,
   RefreshCw,
   AlertCircle,
-  Sliders,
-  Check,
 } from 'lucide-react';
 import { useAdminTheme } from '@/context/AdminThemeContext';
 import { cn } from '@/lib/utils';
@@ -32,7 +26,6 @@ import type {
   ShiftAssignment,
   SwapRequest,
   StaffScheduleStats,
-  AutoScheduleResult,
 } from '@/types/staff-schedule.types';
 
 // ==================== DATE HELPER FUNCTIONS ====================
@@ -254,13 +247,18 @@ export const StaffSchedulePage: React.FC = () => {
   const [selectedShowroomForAssign, setSelectedShowroomForAssign] = useState<number>(1);
   const [taskNoteForAssign, setTaskNoteForAssign] = useState<string>('');
 
-  // Auto Schedule Modal
-  const [showAutoScheduleModal, setShowAutoScheduleModal] = useState<boolean>(false);
-  const [autoScheduleTargetShowroom, setAutoScheduleTargetShowroom] = useState<number>(0); // 0 = all
-  const [autoScheduleStrategy, setAutoScheduleStrategy] = useState<'BALANCED' | 'WEEKEND_HEAVY'>('BALANCED');
-  const [autoScheduleMaxShifts, setAutoScheduleMaxShifts] = useState<number>(5);
-  const [isExecutingAutoSchedule, setIsExecutingAutoSchedule] = useState<boolean>(false);
-  const [lastAutoResult, setLastAutoResult] = useState<AutoScheduleResult | null>(null);
+  // Lọc nhân viên theo chi nhánh showroom đang chọn trong modal phân ca
+  const filteredStaffForAssign = useMemo(() => {
+    const targetSrId = `SR-${selectedShowroomForAssign}`;
+    return staffList.filter((s) => s.showroomId === targetSrId);
+  }, [staffList, selectedShowroomForAssign]);
+
+  useEffect(() => {
+    const isCurrentValid = filteredStaffForAssign.some((s) => s.id === selectedStaffForAssign);
+    if (!isCurrentValid) {
+      setSelectedStaffForAssign(filteredStaffForAssign[0]?.id || '');
+    }
+  }, [filteredStaffForAssign, selectedStaffForAssign]);
 
   // Load Showrooms & Staff Roster on Mount
   useEffect(() => {
@@ -426,9 +424,9 @@ export const StaffSchedulePage: React.FC = () => {
   // Submit Shift Assignment
   const handleSaveAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
-    const staff = staffList.find((s) => s.id === selectedStaffForAssign) || staffList[0];
+    const staff = filteredStaffForAssign.find((s) => s.id === selectedStaffForAssign);
     if (!staff) {
-      showToast('Vui lòng chọn nhân viên!', 'ERROR');
+      showToast('Vui lòng chọn nhân viên thuộc chi nhánh này!', 'ERROR');
       return;
     }
 
@@ -478,32 +476,6 @@ export const StaffSchedulePage: React.FC = () => {
     } catch (err) {
       console.error('Error deleting shift:', err);
       showToast('Lỗi khi xóa ca trực trên hệ thống.', 'ERROR');
-    }
-  };
-
-  // Execute Auto Scheduling Algorithm
-  const handleRunAutoSchedule = async () => {
-    setIsExecutingAutoSchedule(true);
-    try {
-      const result = await adminStaffScheduleService.autoSchedule({
-        showroomId: autoScheduleTargetShowroom > 0 ? autoScheduleTargetShowroom : null,
-        startDate: formatYYYYMMDD(currentMonday),
-        maxShiftsPerStaff: autoScheduleMaxShifts,
-        strategy: autoScheduleStrategy,
-        replaceExisting: true,
-      });
-
-      setLastAutoResult(result);
-      setShowAutoScheduleModal(false);
-      showToast(result.message || 'Thuật toán đã tối ưu hóa phân ca làm việc thành công!');
-      loadWeekData();
-    } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        'Thuật toán xếp ca gặp lỗi khi phân bổ nhân sự.';
-      showToast(msg, 'ERROR');
-    } finally {
-      setIsExecutingAutoSchedule(false);
     }
   };
 
@@ -647,21 +619,6 @@ export const StaffSchedulePage: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setShowAutoScheduleModal(true)}
-            className={cn(
-              'h-[38px] flex items-center gap-2 px-3.5 rounded-lg text-xs font-bold border transition-all cursor-pointer',
-              isDarkMode
-                ? 'bg-[#171F33] text-[#89CEFF] border-[#89CEFF]/40 hover:border-[#89CEFF] shadow-sm'
-                : 'bg-sky-50 text-sky-700 border-sky-300 hover:bg-sky-100'
-            )}
-            title="Mở cấu hình thuật toán tự động xếp ca"
-          >
-            <Sparkles className="w-4 h-4 text-amber-400" />
-            <span>Tự Động Xếp Ca</span>
-          </button>
-
-          <button
-            type="button"
             onClick={handleExportCsv}
             className={cn(
               'h-[38px] flex items-center gap-2 px-3.5 rounded-lg text-xs font-medium border transition-all cursor-pointer',
@@ -674,47 +631,11 @@ export const StaffSchedulePage: React.FC = () => {
             <FileSpreadsheet className="w-4 h-4 text-emerald-500" />
             <span className="hidden sm:inline">Xuất Excel (.csv)</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => handleOpenAssignModal(0, 'MORNING')}
-            className="h-[38px] flex items-center gap-2 px-4 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-500/20 transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Phân Công Ca Mới</span>
-          </button>
         </div>
       </div>
 
-      {/* Auto-Schedule Algorithm Summary Banner (if executed recently) */}
-      {lastAutoResult && (
-        <div
-          className={cn(
-            'p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs',
-            isDarkMode ? 'bg-[#17233B] border-[#89CEFF]/40 text-[#DAE2FD]' : 'bg-sky-50 border-sky-200 text-sky-900'
-          )}
-        >
-          <div className="flex items-center gap-2.5">
-            <Sparkles className="w-5 h-5 text-amber-400 flex-shrink-0" />
-            <div>
-              <span className="font-bold">{lastAutoResult.message}</span>
-              <div className="text-[11px] opacity-80 mt-0.5">
-                Chiến lược: <strong>{lastAutoResult.strategy === 'BALANCED' ? 'Cân Bằng Phân Bổ' : 'Ưu Tiên Cuối Tuần'}</strong> • Tổng {lastAutoResult.totalShiftsCreated} ca trực • Bình quân {lastAutoResult.avgShiftsPerStaff} ca/nhân viên (~{lastAutoResult.avgHoursPerStaff} giờ làm/tuần)
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setLastAutoResult(null)}
-            className="text-slate-400 hover:text-white p-1 self-end sm:self-center"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
       {/* KPI Cards Matrix */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {/* Metric 1 */}
         <div
           className={cn(
@@ -735,44 +656,6 @@ export const StaffSchedulePage: React.FC = () => {
         </div>
 
         {/* Metric 2 */}
-        <div
-          className={cn(
-            'p-4 rounded-xl border flex flex-col justify-between transition-colors shadow-xs',
-            isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40' : 'bg-white border-slate-200'
-          )}
-        >
-          <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-medium">Lái Thử & Xe Demo</span>
-            <Car className="w-4 h-4 text-cyan-500" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className={cn('text-2xl font-black font-mono', isDarkMode ? 'text-white' : 'text-slate-900')}>
-              {stats.testDriveShifts || filteredShifts.filter((s) => s.role === 'TEST_DRIVE').length}
-            </span>
-            <span className="text-[11px] font-mono text-cyan-500 font-bold">Bảo đảm 100% xe</span>
-          </div>
-        </div>
-
-        {/* Metric 3 */}
-        <div
-          className={cn(
-            'p-4 rounded-xl border flex flex-col justify-between transition-colors shadow-xs',
-            isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40' : 'bg-white border-slate-200'
-          )}
-        >
-          <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-medium">Kho & Soạn Phụ Kiện</span>
-            <Package className="w-4 h-4 text-amber-500" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className={cn('text-2xl font-black font-mono', isDarkMode ? 'text-white' : 'text-slate-900')}>
-              {stats.warehouseShifts || filteredShifts.filter((s) => s.role === 'WAREHOUSE').length}
-            </span>
-            <span className="text-[11px] font-mono text-amber-500 font-bold">Xuất kho liên tục</span>
-          </div>
-        </div>
-
-        {/* Metric 4 */}
         <div
           className={cn(
             'p-4 rounded-xl border flex flex-col justify-between transition-colors shadow-xs cursor-pointer hover:border-amber-500/50',
@@ -949,10 +832,7 @@ export const StaffSchedulePage: React.FC = () => {
               )}
             >
               <option value="ALL">Tất Cả Vị Trí</option>
-              <option value="SUPERVISOR">Trưởng Ca Showroom</option>
               <option value="SALES">Tư Vấn Bán Hàng</option>
-              <option value="TEST_DRIVE">Điều Phối Lái Thử</option>
-              <option value="WAREHOUSE">Kho & Đóng Gói Phụ Kiện</option>
             </select>
           </div>
 
@@ -1067,16 +947,7 @@ export const StaffSchedulePage: React.FC = () => {
                             ? 'bg-purple-500/15 text-purple-400 border-purple-500/30'
                             : 'bg-purple-50 text-purple-700 border-purple-200';
 
-                        const roleIcon =
-                          shift.role === 'TEST_DRIVE' ? (
-                            <Car className="w-3 h-3 text-cyan-400" />
-                          ) : shift.role === 'WAREHOUSE' ? (
-                            <Package className="w-3 h-3 text-amber-400" />
-                          ) : shift.role === 'SUPERVISOR' ? (
-                            <ShieldAlert className="w-3 h-3 text-emerald-400" />
-                          ) : (
-                            <Users className="w-3 h-3 text-blue-400" />
-                          );
+                        const roleIcon = <Users className="w-3 h-3 text-blue-400" />;
 
                         return (
                           <div
@@ -1299,194 +1170,6 @@ export const StaffSchedulePage: React.FC = () => {
         </div>
       )}
 
-      {/* ==================== MODAL: AUTO-SCHEDULE CONFIGURATION ==================== */}
-      {showAutoScheduleModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div
-            className={cn(
-              'w-full max-w-lg rounded-2xl border p-6 shadow-2xl space-y-5 relative',
-              isDarkMode ? 'bg-[#131B2E] border-[#3E4850] text-white' : 'bg-white border-slate-200 text-slate-900'
-            )}
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-surface-highlight/40">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-amber-400" />
-                <h3 className="text-base font-bold">Thuật Toán Tự Động Phân Bổ Ca Trực</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAutoScheduleModal(false)}
-                className="text-slate-400 hover:text-white transition-colors cursor-pointer p-1"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Explanation box */}
-            <div
-              className={cn(
-                'p-3.5 rounded-xl border text-xs space-y-2 leading-relaxed',
-                isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/50 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
-              )}
-            >
-              <div className="flex items-center gap-1.5 font-bold text-amber-400">
-                <Sliders className="w-4 h-4" />
-                <span>Tiêu chuẩn thuật toán tối ưu hóa đa mục tiêu:</span>
-              </div>
-              <ul className="list-disc pl-4 space-y-1 text-[11px] opacity-90">
-                <li>Bảo đảm 100% độ phủ ca: Trưởng ca, Tư vấn khách, Lái thử xe demo và Kho phụ kiện.</li>
-                <li>Ràng buộc cứng: Không double-booking nhân viên trong cùng 1 ngày.</li>
-                <li>Tuân thủ luật lao động: Định mức tối đa {autoScheduleMaxShifts} ca (~35-40 giờ/tuần), bảo đảm ít nhất 1-2 ngày nghỉ hồi phục.</li>
-                <li>Tránh ca liền kề: Tránh xếp ca Chiều hôm trước (21:00) rồi ca Sáng hôm sau (08:00) để đảm bảo tối thiểu 11 giờ nghỉ liên tục.</li>
-              </ul>
-            </div>
-
-            {/* Form */}
-            <div className="space-y-4 text-xs">
-              {/* Showroom Target */}
-              <div>
-                <label className="block text-[11px] font-mono text-slate-400 mb-1 font-semibold">
-                  Phạm Vi Showroom Áp Dụng:
-                </label>
-                <select
-                  value={autoScheduleTargetShowroom}
-                  onChange={(e) => setAutoScheduleTargetShowroom(Number(e.target.value))}
-                  className={cn(
-                    'w-full px-3 py-2.5 text-xs border rounded-lg focus:outline-none transition-colors cursor-pointer',
-                    isDarkMode
-                      ? 'bg-[#0B1326] border-[#3E4850] text-white focus:border-[#89CEFF]'
-                      : 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-500'
-                  )}
-                >
-                  <option value={0}>Toàn Bộ Chi Nhánh Showroom (Tất cả)</option>
-                  {showrooms
-                    .filter((sr) => sr.numericId > 0)
-                    .map((sr) => (
-                      <option key={sr.id} value={sr.numericId}>
-                        {sr.name}
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              {/* Strategy Choice */}
-              <div>
-                <label className="block text-[11px] font-mono text-slate-400 mb-1 font-semibold">
-                  Chiến Lược Phân Bổ Thuật Toán:
-                </label>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setAutoScheduleStrategy('BALANCED')}
-                    className={cn(
-                      'p-3 rounded-xl border text-left transition-all cursor-pointer',
-                      autoScheduleStrategy === 'BALANCED'
-                        ? 'bg-blue-600/15 border-blue-500 text-white font-bold ring-1 ring-blue-500/50'
-                        : isDarkMode
-                        ? 'bg-[#0B1326] border-[#3E4850] text-slate-400'
-                        : 'bg-slate-50 border-slate-300 text-slate-700'
-                    )}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-xs">Cân Bằng Chuẩn Hóa</span>
-                      {autoScheduleStrategy === 'BALANCED' && <Check className="w-3.5 h-3.5 text-blue-400" />}
-                    </div>
-                    <p className="text-[10px] opacity-75 mt-1">
-                      Phân bổ đều số ca giữa các nhân sự cùng vị trí. Tối thiểu hóa phương sai giờ làm.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setAutoScheduleStrategy('WEEKEND_HEAVY')}
-                    className={cn(
-                      'p-3 rounded-xl border text-left transition-all cursor-pointer',
-                      autoScheduleStrategy === 'WEEKEND_HEAVY'
-                        ? 'bg-amber-600/15 border-amber-500 text-white font-bold ring-1 ring-amber-500/50'
-                        : isDarkMode
-                        ? 'bg-[#0B1326] border-[#3E4850] text-slate-400'
-                        : 'bg-slate-50 border-slate-300 text-slate-700'
-                    )}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-xs">Cao Điểm Cuối Tuần</span>
-                      {autoScheduleStrategy === 'WEEKEND_HEAVY' && <Check className="w-3.5 h-3.5 text-amber-400" />}
-                    </div>
-                    <p className="text-[10px] opacity-75 mt-1">
-                      Bổ sung +50% nhân sự vào T7 & CN để đón tiếp khách VIP và phục vụ lái thử dồn dập.
-                    </p>
-                  </button>
-                </div>
-              </div>
-
-              {/* Max Shifts Cap */}
-              <div>
-                <label className="block text-[11px] font-mono text-slate-400 mb-1 font-semibold">
-                  Định Mức Ca Trực Tối Đa / Nhân Viên / Tuần:
-                </label>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="range"
-                    min={4}
-                    max={6}
-                    value={autoScheduleMaxShifts}
-                    onChange={(e) => setAutoScheduleMaxShifts(Number(e.target.value))}
-                    className="flex-1 accent-blue-600 cursor-pointer"
-                  />
-                  <span className="font-mono font-bold text-xs px-3 py-1 rounded bg-blue-500/20 text-[#89CEFF] border border-blue-500/30">
-                    {autoScheduleMaxShifts} Ca / Tuần ({autoScheduleMaxShifts * 7} Giờ)
-                  </span>
-                </div>
-              </div>
-
-              {/* Target week info */}
-              <div className="p-2.5 rounded-lg bg-surface-highlight/20 border border-surface-highlight/30 text-[11px] font-mono text-slate-400 flex items-center justify-between">
-                <span>Tuần áp dụng:</span>
-                <strong className="text-white">
-                  Tuần {currentWeekNumber} ({weekDays[0]?.dateStr} - {weekDays[6]?.dateStr})
-                </strong>
-              </div>
-            </div>
-
-            {/* Actions */}
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-surface-highlight/30">
-              <button
-                type="button"
-                onClick={() => setShowAutoScheduleModal(false)}
-                className={cn(
-                  'px-4 py-2.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
-                  isDarkMode
-                    ? 'border-[#3E4850] text-slate-300 hover:bg-[#0B1326]'
-                    : 'border-slate-300 text-slate-700 hover:bg-slate-100'
-                )}
-              >
-                Hủy Bỏ
-              </button>
-
-              <button
-                type="button"
-                onClick={handleRunAutoSchedule}
-                disabled={isExecutingAutoSchedule}
-                className="px-5 py-2.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-md transition-colors cursor-pointer flex items-center gap-2"
-              >
-                {isExecutingAutoSchedule ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Đang Xếp Ca...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-4 h-4 text-amber-300" />
-                    <span>Thực Thi Thuật Toán Xếp Ca</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ==================== MODAL: ASSIGN / EDIT SHIFT ==================== */}
       {showAssignModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
@@ -1515,29 +1198,6 @@ export const StaffSchedulePage: React.FC = () => {
 
             {/* Modal Form */}
             <form onSubmit={handleSaveAssignment} className="space-y-4 text-xs">
-              {/* Select Staff */}
-              <div>
-                <label className="block text-[11px] font-mono text-slate-400 mb-1 font-semibold">
-                  Chọn Nhân Viên Showroom:
-                </label>
-                <select
-                  value={selectedStaffForAssign}
-                  onChange={(e) => setSelectedStaffForAssign(e.target.value)}
-                  className={cn(
-                    'w-full px-3 py-2.5 text-xs border rounded-lg focus:outline-none transition-colors cursor-pointer',
-                    isDarkMode
-                      ? 'bg-[#0B1326] border-[#3E4850] text-white focus:border-[#89CEFF]'
-                      : 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-500'
-                  )}
-                >
-                  {staffList.map((staff) => (
-                    <option key={staff.id} value={staff.id}>
-                      {staff.name} ({staff.id}) - {staff.roleLabel} [{staff.showroomName.split('(')[0]}]
-                    </option>
-                  ))}
-                </select>
-              </div>
-
               {/* Select Showroom Branch */}
               <div>
                 <label className="block text-[11px] font-mono text-slate-400 mb-1 font-semibold">
@@ -1560,6 +1220,34 @@ export const StaffSchedulePage: React.FC = () => {
                         {sr.name}
                       </option>
                     ))}
+                </select>
+              </div>
+
+              {/* Select Staff (filtered by selected showroom) */}
+              <div>
+                <label className="block text-[11px] font-mono text-slate-400 mb-1 font-semibold">
+                  Chọn Nhân Viên Showroom:
+                </label>
+                <select
+                  value={selectedStaffForAssign}
+                  onChange={(e) => setSelectedStaffForAssign(e.target.value)}
+                  disabled={filteredStaffForAssign.length === 0}
+                  className={cn(
+                    'w-full px-3 py-2.5 text-xs border rounded-lg focus:outline-none transition-colors cursor-pointer disabled:opacity-60',
+                    isDarkMode
+                      ? 'bg-[#0B1326] border-[#3E4850] text-white focus:border-[#89CEFF]'
+                      : 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-500'
+                  )}
+                >
+                  {filteredStaffForAssign.length === 0 ? (
+                    <option value="">Chưa có nhân viên thuộc chi nhánh này</option>
+                  ) : (
+                    filteredStaffForAssign.map((staff) => (
+                      <option key={staff.id} value={staff.id}>
+                        {staff.name} ({staff.id}) - {staff.roleLabel}
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 

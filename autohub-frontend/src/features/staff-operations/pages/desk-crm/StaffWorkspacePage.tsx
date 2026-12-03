@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { staffService } from '@/features/staff-operations/services/staff.service';
 import type { WorkspaceMetricsResponse } from '@/types/staff.types';
-import { cn, formatCurrencyVND } from '@/lib/utils';
+import { cn, compareNewestDesc, formatCurrencyVND } from '@/lib/utils';
 
 export const StaffWorkspacePage: React.FC = () => {
   const [metrics, setMetrics] = useState<WorkspaceMetricsResponse | null>(null);
@@ -81,8 +81,14 @@ export const StaffWorkspacePage: React.FC = () => {
   const kpis = metrics?.kpis || [];
   const hourlyTestDrives = metrics?.hourlyTestDrives || [];
   const depositBreakdown = metrics?.depositBreakdown || [];
-  const todayTimeline = metrics?.todayTimeline || [];
-  const urgentDeposits = metrics?.urgentDeposits || [];
+  const todayTimeline = useMemo(() => metrics?.todayTimeline || [], [metrics]);
+  const urgentDeposits = useMemo(
+    () =>
+      [...(metrics?.urgentDeposits || [])].sort((a, b) =>
+        compareNewestDesc(a, b, (dep) => [dep.createdAt])
+      ),
+    [metrics]
+  );
 
   // Filter & Pagination state for "Danh Sách Lịch Lái Thử Hiện Có"
   const [testDriveSearch, setTestDriveSearch] = useState('');
@@ -136,7 +142,8 @@ export const StaffWorkspacePage: React.FC = () => {
       }
 
       return true;
-    });
+    })
+    .sort((a, b) => compareNewestDesc(a, b, (slot) => [slot.createdAt]));
   }, [todayTimeline, testDriveSearch, testDriveStatus, testDriveShowroom]);
 
   // Tính toán phân trang

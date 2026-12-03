@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -40,14 +41,16 @@ public class StaffFulfillmentController {
     private final TonKhoPhuKienShowroomRepository tonKhoPhuKienShowroomRepository;
     private final NguoiDungRepository nguoiDungRepository;
 
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
     @GetMapping
     @Transactional(readOnly = true)
     public ResponseEntity<ApiResponse<List<StaffFulfillmentOrderDto>>> getFulfillmentOrders(Authentication authentication) {
         Long staffShowroomId = resolveStaffShowroomId(authentication);
 
-        List<DonHangPhuKien> list = new ArrayList<>(orderRepository.findAll());
+        List<DonHangPhuKien> list = new ArrayList<>(orderRepository.findAllByOrderByNgayDatDescIdDesc());
         list.sort(Comparator.comparing(
-                DonHangPhuKien::getNgayDat,
+                this::resolveSortTimestamp,
                 Comparator.nullsLast(Comparator.reverseOrder())
         ).thenComparing(DonHangPhuKien::getId, Comparator.reverseOrder()));
 
@@ -114,11 +117,15 @@ public class StaffFulfillmentController {
                     .shippingAddress(o.getDiaChiGiaoHang() != null ? o.getDiaChiGiaoHang() : "-")
                     .paymentMethod(o.getPhuongThucThanhToan() != null ? o.getPhuongThucThanhToan().name() : null)
                     .orderDate(o.getNgayDat() != null ? o.getNgayDat().format(fmt) : "-")
+                    .createdAt(o.getNgayDat() != null
+                            ? o.getNgayDat().atZone(VN_ZONE).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                            : null)
                     .totalAmount(o.getTongTien() != null ? o.getTongTien().doubleValue() : 0.0)
                     .status(status)
                     .items(items)
                     .courier(o.getDonViVanChuyen())
                     .trackingNumber(o.getMaVanDon())
+                    .shippedAt(o.getNgayGiaoHang() != null ? o.getNgayGiaoHang().format(fmt) : null)
                     .build();
 
             result.add(orderDto);
@@ -180,9 +187,16 @@ public class StaffFulfillmentController {
             return ResponseEntity.badRequest().body(ApiResponse.error("Vui lòng nhập mã vận đơn trước khi bàn giao vận chuyển"));
         }
 
+        String normalizedTracking = payload.getTrackingNumber().trim();
+        if (orderRepository.existsByMaVanDonIgnoreCaseAndIdNot(normalizedTracking, orderId)) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(
+                    "Mã vận đơn " + normalizedTracking + " đã được gán cho một đơn hàng khác. Vui lòng nhập mã vận đơn duy nhất."
+            ));
+        }
+
         order.setTrangThai(TrangThaiDonHang.SHIPPING);
         order.setDonViVanChuyen(payload.getCourier().trim());
-        order.setMaVanDon(payload.getTrackingNumber().trim());
+        order.setMaVanDon(normalizedTracking);
         order.setNgayGiaoHang(LocalDateTime.now());
         orderRepository.save(order);
 
@@ -190,6 +204,14 @@ public class StaffFulfillmentController {
                 "SHIPPED",
                 "Đã bàn giao đơn hàng " + order.getMaDonHang() + " cho bưu tá vận chuyển: " + payload.getCourier()
         ));
+    }
+
+    private LocalDateTime resolveSortTimestamp(DonHangPhuKien order) {
+        if ((order.getTrangThai() == TrangThaiDonHang.SHIPPING || order.getTrangThai() == TrangThaiDonHang.DELIVERED)
+                && order.getNgayGiaoHang() != null) {
+            return order.getNgayGiaoHang();
+        }
+        return order.getNgayDat();
     }
 
     private Long resolveStaffShowroomId(Authentication authentication) {

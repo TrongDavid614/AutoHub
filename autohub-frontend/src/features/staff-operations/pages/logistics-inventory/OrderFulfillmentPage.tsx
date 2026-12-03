@@ -7,9 +7,10 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAdminTheme } from '@/context/AdminThemeContext';
+import { useNotificationDeepLink } from '@/hooks/useNotificationDeepLink';
 import { staffService } from '@/features/staff-operations/services/staff.service';
 import type { StaffFulfillmentOrder } from '@/types/staff.types';
-import { cn, formatCurrencyVND } from '@/lib/utils';
+import { cn, compareNewestDesc, formatCurrencyVND } from '@/lib/utils';
 
 export const OrderFulfillmentPage: React.FC = () => {
   const { isDarkMode } = useAdminTheme();
@@ -26,6 +27,12 @@ export const OrderFulfillmentPage: React.FC = () => {
   const [submittingOrderId, setSubmittingOrderId] = useState<string | null>(null);
   const [isSubmittingHandover, setIsSubmittingHandover] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const highlightedId = useNotificationDeepLink(orders, {
+    onBeforeHighlight: (order) => {
+      setActiveTab(order.status);
+    },
+  });
 
   const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
     setToast({ type, message: msg });
@@ -69,20 +76,28 @@ export const OrderFulfillmentPage: React.FC = () => {
   }, []);
 
   const filteredOrders = useMemo(() => {
-    return (orders ?? []).filter((order) => {
-      const matchTab = order.status === activeTab;
-      const matchQuery =
-        !searchQuery ||
-        order.orderCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        order.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        order.customerPhone.includes(searchQuery) ||
-        (order.items ?? []).some(
-          (item) =>
-            item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            item.sku.toLowerCase().includes(searchQuery.toLowerCase())
-        );
-      return matchTab && matchQuery;
-    });
+    return (orders ?? [])
+      .filter((order) => {
+        const matchTab = order.status === activeTab;
+        const matchQuery =
+          !searchQuery ||
+          order.orderCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          order.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          order.customerPhone.includes(searchQuery) ||
+          (order.items ?? []).some(
+            (item) =>
+              item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+              item.sku.toLowerCase().includes(searchQuery.toLowerCase())
+          );
+        return matchTab && matchQuery;
+      })
+      .sort((a, b) =>
+        compareNewestDesc(a, b, (o) =>
+          activeTab === 'SHIPPED'
+            ? [o.shippedAt, o.createdAt, o.orderDate]
+            : [o.createdAt, o.orderDate]
+        )
+      );
   }, [orders, activeTab, searchQuery]);
 
   const counts = useMemo(() => {
@@ -111,14 +126,29 @@ export const OrderFulfillmentPage: React.FC = () => {
 
   const handleConfirmHandover = async () => {
     if (!selectedOrderForHandover || isSubmittingHandover) return;
-    if (!trackingNumber.trim()) {
+    const normalizedTracking = trackingNumber.trim();
+    if (!normalizedTracking) {
       showToast('Vui lòng nhập hoặc quét mã vận đơn (Waybill barcode)', 'error');
+      return;
+    }
+
+    const duplicatedOrder = (orders ?? []).find(
+      (o) =>
+        o.id !== selectedOrderForHandover.id &&
+        o.trackingNumber &&
+        o.trackingNumber.trim().toLowerCase() === normalizedTracking.toLowerCase()
+    );
+    if (duplicatedOrder) {
+      showToast(
+        `Mã vận đơn ${normalizedTracking} đã được sử dụng cho đơn ${duplicatedOrder.orderCode}. Vui lòng nhập mã khác.`,
+        'error'
+      );
       return;
     }
 
     setIsSubmittingHandover(true);
     try {
-      await staffService.handoverOrder(selectedOrderForHandover.id, courier, trackingNumber.trim());
+      await staffService.handoverOrder(selectedOrderForHandover.id, courier, normalizedTracking);
       const orderCode = selectedOrderForHandover.orderCode;
       setSelectedOrderForHandover(null);
       setTrackingNumber('');
@@ -269,9 +299,11 @@ export const OrderFulfillmentPage: React.FC = () => {
           {filteredOrders.map((order) => (
             <div
               key={order.id}
+              id={`notif-target-${order.id}`}
               className={cn(
                 'p-5 rounded-xl border space-y-4 transition-all hover:shadow-md flex flex-col justify-between',
-                isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40' : 'bg-white border-slate-200'
+                isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40' : 'bg-white border-slate-200',
+                highlightedId === order.id && 'ring-2 ring-blue-500 border-blue-500'
               )}
             >
               <div>
@@ -339,6 +371,7 @@ export const OrderFulfillmentPage: React.FC = () => {
                     <div className="text-[11px] font-mono text-slate-400 text-right">
                       <div>Đã giao bưu tá: <span className="font-bold text-emerald-500">{order.courier || '-'}</span></div>
                       <div>Vận đơn: <span className="font-bold text-blue-500">{order.trackingNumber || '-'}</span></div>
+                      {order.shippedAt && <div>Bàn giao lúc: <span className="font-semibold">{order.shippedAt}</span></div>}
                     </div>
                   )}
                 </div>
