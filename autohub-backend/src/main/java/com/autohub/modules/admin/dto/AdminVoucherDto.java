@@ -20,4 +20,5 @@ public class AdminVoucherDto {
     private boolean active;
     private String statusText; // "Đang chạy", "Tạm dừng", "Đã hết hạn"
     private boolean expired;
+    private long usedOrderCount;
 }
