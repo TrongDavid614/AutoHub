@@ -641,7 +641,7 @@ export const SystemMonitorPage: React.FC = () => {
                 {health.cronJobs.length} Tác Vụ Ngầm
               </div>
               <div className={cn('text-[11px] font-mono truncate', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
-                Quét cọc 72h: 60s/lần
+                Quét cọc 72h: 2 phút/lần
               </div>
             </div>
           </div>
