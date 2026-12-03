@@ -236,7 +236,7 @@ export const TestDriveSchedulePage: React.FC = () => {
       >
         <div>
           <h1 className={cn('text-xl md:text-2xl font-bold', isDarkMode ? 'text-white' : 'text-slate-900')}>
-            Điều Phối & Đánh Giá Ca Lái Thử Showroom (UC21)
+            Điều Phối & Đánh Giá Ca Lái Thử Showroom
           </h1>
           <p className={cn('text-sm mt-0.5', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
             Kiểm tra cam kết GPLX, gán biển số xe demo và ghi nhận mức độ hài lòng khách hàng.

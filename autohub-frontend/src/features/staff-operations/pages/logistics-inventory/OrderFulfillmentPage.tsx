@@ -194,7 +194,7 @@ export const OrderFulfillmentPage: React.FC = () => {
       >
         <div>
           <h1 className={cn('text-xl md:text-2xl font-bold', isDarkMode ? 'text-white' : 'text-slate-900')}>
-            Xử Lý & Đóng Gói Đơn Hàng Phụ Kiện (Fulfillment)
+            Xử Lý & Đóng Gói Đơn Hàng Phụ Kiện
           </h1>
           <p className={cn('text-sm mt-0.5', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
             Nhặt hàng theo vị trí kệ kho Showroom, in phiếu xuất kho và bàn giao bưu tá vận chuyển.

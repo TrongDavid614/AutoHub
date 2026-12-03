@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, CheckCheck, Clock, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -84,6 +84,36 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
   ariaLabel = 'Thông báo nhiệm vụ',
 }) => {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (containerRef.current && target instanceof Node && !containerRef.current.contains(target)) {
+        onCloseRef.current();
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onCloseRef.current();
+      }
+    };
+
+    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (items.length === 0) return;
@@ -93,10 +123,14 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
     return () => window.clearInterval(timer);
   }, [items.length]);
 
-  const hasUnseenItems = items.some((item) => !seenIds.has(item.id));
+  const unreadCount = items.reduce(
+    (total, item) => (seenIds.has(item.id) ? total : total + 1),
+    0
+  );
+  const hasUnseenItems = unreadCount > 0;
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <button
         type="button"
         onClick={onToggle}
@@ -106,11 +140,12 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
         )}
         title={title}
         aria-label={ariaLabel}
+        aria-expanded={isOpen}
       >
         <Bell className={cn('w-4 h-4', hasNewAlert && 'animate-bounce text-[var(--accent)]')} />
-        {count > 0 && (
+        {unreadCount > 0 && (
           <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--status-danger)] text-white text-[11px] font-semibold flex items-center justify-center tabular-nums">
-            {count}
+            {unreadCount}
           </span>
         )}
       </button>
@@ -131,7 +166,7 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
                 onClick={onMarkAllSeen}
                 disabled={!hasUnseenItems}
                 className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent)] hover:underline disabled:opacity-40 disabled:no-underline cursor-pointer disabled:cursor-default shrink-0"
-                title="Tắt chấm mới (không làm giảm số việc chờ xử lý)"
+                title="Đánh dấu tất cả thông báo là đã xem"
               >
                 <CheckCheck className="w-3.5 h-3.5" />
                 <span>Đã xem</span>

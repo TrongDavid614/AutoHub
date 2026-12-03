@@ -152,7 +152,7 @@ export const ReturnManagementPage: React.FC = () => {
       >
         <div>
           <h1 className={cn('text-xl md:text-2xl font-bold', isDarkMode ? 'text-white' : 'text-slate-900')}>
-            Kiểm Định & Xử Lý Đổi Trả Phụ Kiện (RMA - UC24)
+            Kiểm Định & Xử Lý Đổi Trả Phụ Kiện
           </h1>
           <p className={cn('text-sm mt-0.5', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
             Tiếp nhận kiện hàng hoàn trả, đối soát tem bảo hành niêm phong và xuất kho đổi mới.
