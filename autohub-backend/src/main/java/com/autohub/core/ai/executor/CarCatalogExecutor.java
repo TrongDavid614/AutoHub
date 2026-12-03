@@ -1,6 +1,7 @@
 package com.autohub.core.ai.executor;
 
 import com.autohub.core.ai.dto.AiChatMessageDto;
+import com.autohub.core.ai.dto.AiChatRequest;
 import com.autohub.core.ai.dto.AiExecutionResult;
 import com.autohub.core.ai.dto.AiRouteDecision;
 import com.autohub.core.ai.dto.AiRouteDecision.AiIntent;
@@ -32,9 +33,17 @@ public class CarCatalogExecutor implements AiIntentExecutor {
 
     @Override
     public AiExecutionResult execute(AiRouteDecision decision, String originalPrompt) {
-        log.info("[CarCatalogExecutor] Thực thi truy vấn danh mục xe với sortOrder: {}", decision.sortOrder());
+        return execute(decision, AiChatRequest.builder().prompt(originalPrompt).build());
+    }
+
+    @Override
+    public AiExecutionResult execute(AiRouteDecision decision, AiChatRequest request) {
+        String originalPrompt = request != null && request.getPrompt() != null ? request.getPrompt() : "";
+        boolean isConfirmed = request != null && Boolean.TRUE.equals(request.getTransactionConfirmed());
+        log.info("[CarCatalogExecutor] Thực thi truy vấn danh mục xe với sortOrder: {}, confirmed={}",
+                decision.sortOrder(), isConfirmed);
         NumberFormat nf = NumberFormat.getInstance(VI_LOCALE);
-        String pLower = originalPrompt != null ? originalPrompt.toLowerCase() : "";
+        String pLower = originalPrompt.toLowerCase();
 
         List<PhienBanXe> allActiveVariants;
         try {
@@ -165,6 +174,33 @@ public class CarCatalogExecutor implements AiIntentExecutor {
         // Card UI
         PhienBanXe primaryCar = matchedVariants.get(0);
         String primaryFullName = getFullName(primaryCar);
+        boolean isExplicitCarPurchase = pLower.contains("mua xe") || pLower.contains("mua chiếc")
+                || pLower.contains("chốt xe") || pLower.contains("đặt mua xe");
+
+        if (isExplicitCarPurchase && !isConfirmed) {
+            String listedPriceText = primaryCar.getGiaNiemYet() != null
+                    ? nf.format(primaryCar.getGiaNiemYet()) + " VNĐ"
+                    : "Liên hệ";
+            String confirmMsg = "🔐 **XÁC NHẬN GIAO DỊCH MUA XE**\n\n"
+                    + "• **Mẫu xe dự kiến mua:** " + primaryFullName + "\n"
+                    + "• **Giá niêm yết:** " + listedPriceText + "\n\n"
+                    + "**Bạn có chắc chắn muốn xác nhận giao dịch này không?**";
+            return AiExecutionResult.builder()
+                    .aiAnswerText(confirmMsg)
+                    .retrievedContext(confirmMsg)
+                    .uiBlockType("NONE")
+                    .pendingTransaction(AiChatMessageDto.PendingTransactionDto.builder()
+                            .transactionType("CAR_PURCHASE")
+                            .title("Xác nhận giao dịch mua xe")
+                            .question("Bạn có chắc chắn muốn xác nhận giao dịch này không?")
+                            .summary(primaryFullName + " • Giá niêm yết: " + listedPriceText)
+                            .actionPrompt("Tôi muốn mua xe " + primaryFullName)
+                            .build())
+                    .recommendedVehicle(null)
+                    .suggestedPrompts(List.of("Xác nhận", "Hủy"))
+                    .build();
+        }
+
         AiChatMessageDto.AiRecommendedVehicleDto vehicleCard = buildVehicleDto(primaryCar, hinhAnhXeRepository);
 
         StringBuilder sb = new StringBuilder();
@@ -356,7 +392,21 @@ public class CarCatalogExecutor implements AiIntentExecutor {
                         .append("** (Hoàn 100% trong 72h)\n\n");
             }
             sb.append(
-                    "👉 Quý khách có thể bấm *'Đăng ký lái thử'* hoặc yêu cầu *'Tính chi phí lăn bánh [Tên xe]'* để tôi hỗ trợ ngay nhé!");
+                    "👉 Quý khách có thể bấm *'Mua xe / Đặt cọc giữ xe 72h'* để xác nhận giao dịch trước khi đặt lịch hẹn lái xe, hoặc yêu cầu *'Tính chi phí lăn bánh [Tên xe]'* nhé!");
+        }
+        if (isExplicitCarPurchase && isConfirmed) {
+            String confirmedBanner = "✅ **XÁC NHẬN GIAO DỊCH MUA XE THÀNH CÔNG!**\n\n"
+                    + "Quý khách đã xác nhận chọn mẫu xe **" + primaryFullName + "**. Chức năng **đặt lịch hẹn lái xe** và giữ xe đã được mở khóa bên dưới:\n\n";
+            return AiExecutionResult.builder()
+                    .aiAnswerText(confirmedBanner + sb.toString())
+                    .retrievedContext(ctx.toString())
+                    .uiBlockType("CAR_CARD")
+                    .recommendedVehicle(vehicleCard)
+                    .suggestedPrompts(List.of(
+                            "Đặt lịch hẹn lái xe " + primaryFullName,
+                            "Đặt cọc giữ xe " + primaryFullName + " 72h ngay bây giờ",
+                            "Tính chi phí lăn bánh " + primaryFullName + " tại Hà Nội"))
+                    .build();
         }
         return AiExecutionResult.builder()
                 .aiAnswerText(sb.toString())
@@ -507,7 +557,9 @@ public class CarCatalogExecutor implements AiIntentExecutor {
 
         return AiChatMessageDto.AiRecommendedVehicleDto.builder()
                 .variantId(selectedVariant.getId())
-                .modelId(selectedVariant.getDongXe() != null ? selectedVariant.getDongXe().getId() : 1L)
+                .modelId(selectedVariant.getDongXe() != null && selectedVariant.getDongXe().getId() != null
+                        ? selectedVariant.getDongXe().getId()
+                        : 1L)
                 .name(fullName)
                 .badge(badge)
                 .categoryBadge(segment)

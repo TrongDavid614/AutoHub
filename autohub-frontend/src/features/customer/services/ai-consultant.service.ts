@@ -40,6 +40,10 @@ export const aiConsultantService = {
       contextAccessoryName?: string;
       awaitingAccessoryOrder?: boolean;
       contextAccessoryOrderCode?: string;
+      transactionConfirmed?: boolean;
+      transactionCancelled?: boolean;
+      pendingTransactionType?: string;
+      pendingTransactionPrompt?: string;
     }
   ): Promise<AiChatMessage> => {
     if (USE_MOCK) {
@@ -71,6 +75,10 @@ export const aiConsultantService = {
       contextAccessoryName: accessoryContext?.contextAccessoryName,
       awaitingAccessoryOrder: accessoryContext?.awaitingAccessoryOrder,
       contextAccessoryOrderCode: accessoryContext?.contextAccessoryOrderCode,
+      transactionConfirmed: accessoryContext?.transactionConfirmed,
+      transactionCancelled: accessoryContext?.transactionCancelled,
+      pendingTransactionType: accessoryContext?.pendingTransactionType,
+      pendingTransactionPrompt: accessoryContext?.pendingTransactionPrompt,
       sessionId: getSessionId(),
     };
 

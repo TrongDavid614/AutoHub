@@ -1,13 +1,24 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bot, X, Maximize2 } from 'lucide-react';
+import { Bot, X, Maximize2, Loader2 } from 'lucide-react';
 import { useAiConsultant } from '@/features/customer/hooks/useAiConsultant';
 import { AiMessageItem } from './AiMessageItem';
 import { AiChatInput } from './AiChatInput';
 
 export const AiConsultantWidget: React.FC = () => {
   const navigate = useNavigate();
-  const { messages, isSending, sendMessage } = useAiConsultant();
+  const {
+    messages,
+    isSending,
+    sendMessage,
+    confirmPendingTransaction,
+    cancelPendingTransaction,
+  } = useAiConsultant();
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [messages.length, isSending]);
 
   const handleClose = () => {
     const el = document.getElementById('ai-consultant-modal');
@@ -58,14 +69,26 @@ export const AiConsultantWidget: React.FC = () => {
 
       {/* Messages Scroll Area */}
       <div className="flex-1 p-4 overflow-y-auto space-y-4 bg-[var(--bg)]">
-        {messages.map((msg) => (
+        {messages.map((msg, idx) => (
           <AiMessageItem
             key={msg.id}
             message={msg}
             onSelectPrompt={(prompt, carId, carName) => void sendMessage(prompt, carId, carName)}
+            onConfirmPendingTransaction={confirmPendingTransaction}
+            onCancelPendingTransaction={cancelPendingTransaction}
+            isLatestPending={idx === messages.length - 1}
             isSending={isSending}
           />
         ))}
+
+        {isSending && (
+          <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)] px-3 py-2 rounded-lg bg-[var(--surface)] border border-[var(--line)] w-fit">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
+            <span>Đang xử lý yêu cầu...</span>
+          </div>
+        )}
+
+        <div ref={messagesEndRef} />
       </div>
 
       {/* Bottom Input */}

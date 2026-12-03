@@ -1,5 +1,7 @@
 package com.autohub.core.ai.executor;
 
+import com.autohub.core.ai.dto.AiChatMessageDto;
+import com.autohub.core.ai.dto.AiChatRequest;
 import com.autohub.core.ai.dto.AiExecutionResult;
 import com.autohub.core.ai.dto.AiRouteDecision;
 import com.autohub.core.ai.dto.AiRouteDecision.AiIntent;
@@ -32,8 +34,15 @@ public class DepositPolicyExecutor implements AiIntentExecutor {
 
     @Override
     public AiExecutionResult execute(AiRouteDecision decision, String originalPrompt) {
-        log.info("[DepositPolicyExecutor] Tiếp nhận yêu cầu: '{}'", originalPrompt);
-        String pLower = originalPrompt != null ? originalPrompt.toLowerCase() : "";
+        return execute(decision, AiChatRequest.builder().prompt(originalPrompt).build());
+    }
+
+    @Override
+    public AiExecutionResult execute(AiRouteDecision decision, AiChatRequest request) {
+        String originalPrompt = request != null && request.getPrompt() != null ? request.getPrompt() : "";
+        boolean isConfirmed = request != null && Boolean.TRUE.equals(request.getTransactionConfirmed());
+        log.info("[DepositPolicyExecutor] Tiếp nhận yêu cầu: '{}' (confirmed={})", originalPrompt, isConfirmed);
+        String pLower = originalPrompt.toLowerCase();
 
         // =========================================================================
         // NHÁNH 0: KIỂM TRA THANH TOÁN SEPAY -> Gọi CheckDepositPaymentTool
@@ -60,13 +69,34 @@ public class DepositPolicyExecutor implements AiIntentExecutor {
         if (isCheckPayment) {
             log.info("[DepositPolicyExecutor] Nhận diện yêu cầu KIỂM TRA THANH TOÁN SEPAY: {}", originalPrompt);
             CheckDepositPaymentTool.PaymentCheckResult res = checkDepositPaymentTool.checkPaymentStatus(originalPrompt);
+            if (res.isFound() && !res.isPaid() && res.getVietQrUrl() != null && !isConfirmed) {
+                String summary = "Phiếu cọc " + res.getMaPhieuCoc() + " • Xe: " + res.getTenXe() + " • Số tiền: " + res.getSoTien();
+                String confirmMsg = "🔐 **XÁC NHẬN TRƯỚC KHI HIỂN THỊ MÃ QR THANH TOÁN**\n\n"
+                        + "• Mã phiếu cọc: **" + res.getMaPhieuCoc() + "**\n"
+                        + "• Dòng xe giữ chỗ: **" + res.getTenXe() + "**\n"
+                        + "• Số tiền cần thanh toán: **" + res.getSoTien() + "**\n\n"
+                        + "**Bạn có chắc chắn muốn xác nhận giao dịch này không?**";
+                return AiExecutionResult.builder()
+                        .aiAnswerText(confirmMsg)
+                        .retrievedContext(confirmMsg)
+                        .uiBlockType("NONE")
+                        .pendingTransaction(AiChatMessageDto.PendingTransactionDto.builder()
+                                .transactionType("DEPOSIT_PAYMENT_QR")
+                                .title("Xác nhận thanh toán đặt cọc xe")
+                                .question("Bạn có chắc chắn muốn xác nhận giao dịch này không?")
+                                .summary(summary)
+                                .actionPrompt(originalPrompt)
+                                .build())
+                        .suggestedPrompts(List.of("Xác nhận", "Hủy"))
+                        .build();
+            }
             return AiExecutionResult.builder()
                     .aiAnswerText(res.getMessage())
                     .retrievedContext(res.getMessage())
                     .uiBlockType("NONE")
                     .suggestedPrompts(res.isPaid()
-                            ? List.of("Chính sách hoàn cọc 100% trong 72 giờ", "Đăng ký lái thử xe này", "Kiểm tra tồn kho xe")
-                            : List.of("Tôi đã chuyển khoản rồi kiểm tra lại", "Chính sách cọc 72h hoàn tiền", "Đăng ký lái thử xe"))
+                            ? List.of("Chính sách hoàn cọc 100% trong 72 giờ", "Đặt lịch hẹn lái xe " + (res.getTenXe() != null ? res.getTenXe() : ""), "Kiểm tra tồn kho xe")
+                            : List.of("Tôi đã chuyển khoản rồi kiểm tra lại", "Chính sách cọc 72h hoàn tiền"))
                     .build();
         }
 
@@ -89,7 +119,28 @@ public class DepositPolicyExecutor implements AiIntentExecutor {
                 targetCar = "AutoHub GT-e Grand Touring";
             }
 
-            log.info("[DepositPolicyExecutor] Thực hiện tạo phiếu đặt cọc cho xe: {}", targetCar);
+            if (!isConfirmed) {
+                log.info("[DepositPolicyExecutor] Yêu cầu xác nhận giao dịch trước khi tạo phiếu đặt cọc: {}", targetCar);
+                String confirmMsg = "🔐 **XÁC NHẬN GIAO DỊCH ĐẶT CỌC GIỮ XE 72 GIỜ**\n\n"
+                        + "• Mẫu xe giữ chỗ: **" + targetCar + "**\n"
+                        + "• Quyền lợi: Khóa giá & giữ suất xe độc quyền 72 giờ, hoàn tiền 100% nếu đổi ý.\n\n"
+                        + "**Bạn có chắc chắn muốn xác nhận giao dịch này không?**";
+                return AiExecutionResult.builder()
+                        .aiAnswerText(confirmMsg)
+                        .retrievedContext(confirmMsg)
+                        .uiBlockType("NONE")
+                        .pendingTransaction(AiChatMessageDto.PendingTransactionDto.builder()
+                                .transactionType("CAR_DEPOSIT")
+                                .title("Xác nhận giao dịch đặt cọc giữ xe 72h")
+                                .question("Bạn có chắc chắn muốn xác nhận giao dịch này không?")
+                                .summary("Đặt cọc giữ chỗ xe " + targetCar + " (SePay VietQR)")
+                                .actionPrompt("Đặt cọc giữ xe " + targetCar)
+                                .build())
+                        .suggestedPrompts(List.of("Xác nhận", "Hủy"))
+                        .build();
+            }
+
+            log.info("[DepositPolicyExecutor] Khách hàng đã xác nhận, tạo phiếu đặt cọc cho xe: {}", targetCar);
             DepositActionResult res = createCarDepositTool.createCarDeposit(targetCar, null, null, null);
 
             if (res.isSuccess()) {
@@ -139,6 +190,7 @@ public class DepositPolicyExecutor implements AiIntentExecutor {
                         .retrievedContext(confirmText)
                         .uiBlockType("NONE")
                         .suggestedPrompts(List.of(
+                                "Đặt lịch hẹn lái xe " + targetCar,
                                 "Tôi đã chuyển khoản cọc thành công",
                                 "Kiểm tra thanh toán cọc SePay #" + cleanCode,
                                 "Chính sách hoàn cọc 100% trong 72 giờ"))
@@ -157,14 +209,14 @@ public class DepositPolicyExecutor implements AiIntentExecutor {
         // =========================================================================
         String retrievedText = "";
         try {
-            SearchRequest request = SearchRequest.builder()
+            SearchRequest searchRequest = SearchRequest.builder()
                     .query(originalPrompt != null && !originalPrompt.isBlank() ? originalPrompt
                             : "chính sách đặt cọc giữ xe 72h hoàn tiền")
                     .topK(2)
                     .similarityThreshold(0.4)
                     .build();
 
-            List<Document> matchedDocs = vectorStore.similaritySearch(request);
+            List<Document> matchedDocs = vectorStore.similaritySearch(searchRequest);
             if (!matchedDocs.isEmpty()) {
                 retrievedText = matchedDocs.stream()
                         .map(Document::getText)

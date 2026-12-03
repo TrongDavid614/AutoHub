@@ -21,10 +21,18 @@ import com.autohub.core.ai.dto.AiRouteDecision;
 import com.autohub.core.ai.dto.AiRouteDecision.AiIntent;
 import com.autohub.core.ai.executor.AccessoryExecutor;
 import com.autohub.core.ai.executor.CarCatalogExecutor;
+import com.autohub.core.ai.executor.DepositPolicyExecutor;
+import com.autohub.core.ai.executor.TestDriveBookingExecutor;
 import com.autohub.core.ai.router.AiQueryRouter;
 import com.autohub.core.ai.service.AiOrchestratorService;
 import com.autohub.core.ai.tools.AccessoryCompatibilityTool;
 import com.autohub.core.ai.tools.AccessoryOrderTool;
+import com.autohub.core.ai.tools.BookTestDriveTool;
+import com.autohub.core.ai.tools.CheckDepositPaymentTool;
+import com.autohub.core.ai.tools.CreateCarDepositTool;
+import com.autohub.core.ai.tools.CreateCarDepositTool.DepositActionResult;
+import com.autohub.core.car.entity.DongXe;
+import com.autohub.core.car.entity.PhienBanXe;
 import com.autohub.core.car.repository.HinhAnhXeRepository;
 import com.autohub.core.car.repository.PhienBanXeRepository;
 import com.autohub.core.engagement.repository.NhatKyTuVanRepository;
@@ -54,8 +62,11 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.springframework.ai.vectorstore.VectorStore;
 
 @ExtendWith(MockitoExtension.class)
 class AiAccessoryRoutingAndSearchUnitTest {
@@ -301,8 +312,26 @@ class AiAccessoryRoutingAndSearchUnitTest {
         AiChatRequest req = new AiChatRequest();
         req.setPrompt(orderPrompt);
 
-        AiChatMessageDto reply = orchestratorService.processUserChat(req);
+        AiChatMessageDto pendingReply = orchestratorService.processUserChat(req);
 
+        assertNotNull(pendingReply.getPendingTransaction());
+        assertEquals("ACCESSORY_ORDER", pendingReply.getPendingTransaction().getTransactionType());
+        assertEquals("Bạn có chắc chắn muốn xác nhận giao dịch này không?",
+                pendingReply.getPendingTransaction().getQuestion());
+        assertFalse(pendingReply.getContent().contains("![Mã VietQR"));
+        assertEquals(39, tpms.getSoLuongTon());
+        verify(donHangPhuKienRepository, never()).save(any(DonHangPhuKien.class));
+
+        AiChatRequest confirmReq = AiChatRequest.builder()
+                .prompt("Xác nhận")
+                .transactionConfirmed(true)
+                .pendingTransactionType(pendingReply.getPendingTransaction().getTransactionType())
+                .pendingTransactionPrompt(pendingReply.getPendingTransaction().getActionPrompt())
+                .build();
+
+        AiChatMessageDto reply = orchestratorService.processUserChat(confirmReq);
+
+        assertNull(reply.getPendingTransaction());
         assertTrue(reply.getContent().contains("ĐẶT HÀNG PHỤ KIỆN THÀNH CÔNG"));
         assertTrue(reply.getContent().contains("AH-ACC-"));
         assertTrue(reply.getContent().contains("![Mã VietQR Thanh Toán SePay](https://qr.sepay.vn/img?"));
@@ -329,7 +358,21 @@ class AiAccessoryRoutingAndSearchUnitTest {
         AiChatRequest req = new AiChatRequest();
         req.setPrompt(orderPrompt);
 
-        AiChatMessageDto reply = orchestratorService.processUserChat(req);
+        AiChatMessageDto pendingReply = orchestratorService.processUserChat(req);
+        assertNotNull(pendingReply.getPendingTransaction());
+        assertEquals("Bạn có chắc chắn muốn xác nhận giao dịch này không?",
+                pendingReply.getPendingTransaction().getQuestion());
+        assertEquals(39, tpms.getSoLuongTon());
+        verify(donHangPhuKienRepository, never()).save(any(DonHangPhuKien.class));
+
+        AiChatRequest confirmReq = AiChatRequest.builder()
+                .prompt("Xác nhận")
+                .transactionConfirmed(true)
+                .pendingTransactionType(pendingReply.getPendingTransaction().getTransactionType())
+                .pendingTransactionPrompt(pendingReply.getPendingTransaction().getActionPrompt())
+                .build();
+
+        AiChatMessageDto reply = orchestratorService.processUserChat(confirmReq);
 
         assertTrue(reply.getContent().contains("ĐẶT HÀNG PHỤ KIỆN THÀNH CÔNG"));
         assertFalse(reply.getContent().contains("![Mã VietQR"));
@@ -416,7 +459,23 @@ class AiAccessoryRoutingAndSearchUnitTest {
         AiRouteDecision decision2 = aiQueryRouter.routeUserPrompt(req2);
         assertEquals(AiIntent.ACCESSORY_COMPATIBILITY, decision2.intent());
 
-        AiChatMessageDto reply2 = orchestratorService.processUserChat(req2);
+        AiChatMessageDto reply2Pending = orchestratorService.processUserChat(req2);
+
+        assertNotNull(reply2Pending.getPendingTransaction());
+        assertEquals("ACCESSORY_ORDER", reply2Pending.getPendingTransaction().getTransactionType());
+        assertEquals("Bạn có chắc chắn muốn xác nhận giao dịch này không?",
+                reply2Pending.getPendingTransaction().getQuestion());
+        assertFalse(reply2Pending.getContent().contains("![Mã VietQR"));
+        verify(donHangPhuKienRepository, never()).save(any(DonHangPhuKien.class));
+
+        AiChatRequest req2Confirm = AiChatRequest.builder()
+                .prompt("Xác nhận")
+                .transactionConfirmed(true)
+                .pendingTransactionType(reply2Pending.getPendingTransaction().getTransactionType())
+                .pendingTransactionPrompt(reply2Pending.getPendingTransaction().getActionPrompt())
+                .build();
+
+        AiChatMessageDto reply2 = orchestratorService.processUserChat(req2Confirm);
 
         assertTrue(reply2.getContent().contains("ĐẶT HÀNG PHỤ KIỆN THÀNH CÔNG"));
         assertTrue(reply2.getContent().contains("Bộ sạc di động khẩn cấp 3.5kW Portable Booster"));
@@ -453,6 +512,205 @@ class AiAccessoryRoutingAndSearchUnitTest {
         AiChatMessageDto reply3 = orchestratorService.processUserChat(req3);
         assertTrue(reply3.getContent().contains("XÁC NHẬN THANH TOÁN ĐƠN PHỤ KIỆN THÀNH CÔNG"));
         assertTrue(reply3.getContent().contains("AH-ACC-2026-9999"));
+    }
+
+    @Test
+    @DisplayName("Hủy giao dịch ở bước xác nhận dừng đặt hàng ngay, không lưu DB và không hiển thị QR")
+    void explicitCancelStopsAccessoryOrderWithoutDbWriteOrQr() {
+        when(plainChatClient.prompt()).thenThrow(new RuntimeException("Offline test LLM fallback"));
+        when(currentUserResolver.findAuthenticatedUserOrNull()).thenReturn(customer);
+
+        AiChatRequest pendingReq = AiChatRequest.builder()
+                .prompt("Đặt Cảm biến áp suất lốp van trong TPMS Solar x1, Trần Đức Nam, 0777777777, 123 Lê Lợi Q1, SEPAY")
+                .build();
+        AiChatMessageDto pendingReply = orchestratorService.processUserChat(pendingReq);
+        assertNotNull(pendingReply.getPendingTransaction());
+
+        AiChatRequest cancelReq = AiChatRequest.builder()
+                .prompt("Hủy")
+                .transactionCancelled(true)
+                .pendingTransactionType(pendingReply.getPendingTransaction().getTransactionType())
+                .build();
+        AiChatMessageDto cancelReply = orchestratorService.processUserChat(cancelReq);
+
+        assertNull(cancelReply.getPendingTransaction());
+        assertTrue(cancelReply.getContent().contains("đã được hủy"));
+        assertFalse(cancelReply.getContent().contains("![Mã VietQR"));
+        assertEquals(39, tpms.getSoLuongTon());
+        verify(donHangPhuKienRepository, never()).save(any(DonHangPhuKien.class));
+    }
+
+    @Test
+    @DisplayName("Kiểm tra đơn phụ kiện chưa thanh toán không lộ QR trước xác nhận, chỉ trả QR khi đã xác nhận")
+    void unpaidAccessoryPaymentCheckRequiresConfirmationBeforeQr() {
+        when(plainChatClient.prompt()).thenThrow(new RuntimeException("Offline test LLM fallback"));
+
+        DonHangPhuKien unpaidOrder = DonHangPhuKien.builder()
+                .maDonHang("AH-ACC-2026-8888")
+                .nguoiDung(customer)
+                .hoTenNguoiNhan("Trần Đức Nam")
+                .soDienThoaiNhan("0777777777")
+                .diaChiGiaoHang("123 Lê Lợi")
+                .phuongThucThanhToan(PhuongThucThanhToan.SEPAY)
+                .tongTien(BigDecimal.valueOf(1450000))
+                .trangThai(TrangThaiDonHang.PENDING_PAYMENT)
+                .hanThanhToan(LocalDateTime.now().plusMinutes(10))
+                .build();
+        when(donHangPhuKienRepository.findByMaDonHang("AH-ACC-2026-8888")).thenReturn(Optional.of(unpaidOrder));
+
+        AiChatRequest unconfirmedCheck = AiChatRequest.builder()
+                .prompt("Kiểm tra thanh toán đơn AH-ACC-2026-8888")
+                .build();
+        AiChatMessageDto pendingReply = orchestratorService.processUserChat(unconfirmedCheck);
+
+        assertNotNull(pendingReply.getPendingTransaction());
+        assertEquals("ACCESSORY_PAYMENT_QR", pendingReply.getPendingTransaction().getTransactionType());
+        assertEquals("Bạn có chắc chắn muốn xác nhận giao dịch này không?",
+                pendingReply.getPendingTransaction().getQuestion());
+        assertFalse(pendingReply.getContent().contains("![Mã VietQR"));
+
+        AiChatRequest confirmedCheck = AiChatRequest.builder()
+                .prompt("Xác nhận")
+                .transactionConfirmed(true)
+                .pendingTransactionType("ACCESSORY_PAYMENT_QR")
+                .pendingTransactionPrompt("Kiểm tra thanh toán đơn AH-ACC-2026-8888")
+                .build();
+        AiChatMessageDto confirmedReply = orchestratorService.processUserChat(confirmedCheck);
+
+        assertNull(confirmedReply.getPendingTransaction());
+        assertTrue(confirmedReply.getContent().contains("![Mã VietQR"));
+    }
+
+    @Test
+    @DisplayName("AI Đặt cọc và AI Lái thử yêu cầu xác nhận trước khi tạo phiếu cọc, lộ QR hoặc tạo lịch hẹn")
+    void depositAndTestDriveExecutorsRequireConfirmationBeforeExecutionAndQr() {
+        VectorStore vectorStore = mock(VectorStore.class);
+        CreateCarDepositTool createCarDepositTool = mock(CreateCarDepositTool.class);
+        CheckDepositPaymentTool checkDepositPaymentTool = mock(CheckDepositPaymentTool.class);
+        BookTestDriveTool bookTestDriveTool = mock(BookTestDriveTool.class);
+
+        DepositPolicyExecutor depositExecutor = new DepositPolicyExecutor(
+                vectorStore, createCarDepositTool, checkDepositPaymentTool);
+        TestDriveBookingExecutor testDriveExecutor = new TestDriveBookingExecutor(
+                phienBanXeRepository, bookTestDriveTool);
+
+        AiRouteDecision depositDecision = new AiRouteDecision(
+                AiIntent.DEPOSIT_POLICY_72H, "AutoHub GT-e", null, null, null, null, null, "Đặt cọc giữ xe AutoHub GT-e", "DEFAULT", 0.99);
+
+        var unconfirmedDeposit = depositExecutor.execute(depositDecision, AiChatRequest.builder()
+                .prompt("Đặt cọc giữ xe AutoHub GT-e ngay bây giờ")
+                .build());
+        assertNotNull(unconfirmedDeposit.getPendingTransaction());
+        assertEquals("CAR_DEPOSIT", unconfirmedDeposit.getPendingTransaction().getTransactionType());
+        assertEquals("Bạn có chắc chắn muốn xác nhận giao dịch này không?",
+                unconfirmedDeposit.getPendingTransaction().getQuestion());
+        assertFalse(unconfirmedDeposit.getAiAnswerText().contains("![Mã VietQR"));
+        verify(createCarDepositTool, never()).createCarDeposit(any(), any(), any(), any());
+
+        when(createCarDepositTool.createCarDeposit(any(), any(), any(), any())).thenReturn(
+                DepositActionResult.builder()
+                        .success(true)
+                        .maPhieuCoc("#DEP-123456")
+                        .tenXe("AutoHub GT-e")
+                        .showroom("Showroom Flagship")
+                        .soTienCoc("20.000.000 VNĐ")
+                        .hanThanhToan("23:00 hôm nay")
+                        .vietQrUrl("https://img.vietqr.io/image/bidv-123.png")
+                        .message("OK")
+                        .build()
+        );
+        var confirmedDeposit = depositExecutor.execute(depositDecision, AiChatRequest.builder()
+                .prompt("Đặt cọc giữ xe AutoHub GT-e")
+                .transactionConfirmed(true)
+                .build());
+        assertNull(confirmedDeposit.getPendingTransaction());
+        assertTrue(confirmedDeposit.getAiAnswerText().contains("![Mã VietQR"));
+        verify(createCarDepositTool).createCarDeposit(any(), any(), any(), any());
+
+        AiRouteDecision testDriveDecision = new AiRouteDecision(
+                AiIntent.BOOK_TEST_DRIVE, "AutoHub GT-e", null, null, null, null, null, "Đăng ký lái thử", "DEFAULT", 0.99);
+
+        var unconfirmedBooking = testDriveExecutor.execute(testDriveDecision, AiChatRequest.builder()
+                .prompt("Trần Đức Nam, 0912345678, Showroom Quận 7 ngày mai")
+                .build());
+        assertNotNull(unconfirmedBooking.getPendingTransaction());
+        assertEquals("TEST_DRIVE", unconfirmedBooking.getPendingTransaction().getTransactionType());
+        assertEquals("Bạn có chắc chắn muốn xác nhận giao dịch này không?",
+                unconfirmedBooking.getPendingTransaction().getQuestion());
+        verify(bookTestDriveTool, never()).bookTestDrive(any(), any(), any(), any(), any(), any());
+
+        when(bookTestDriveTool.bookTestDrive(any(), any(), any(), any(), any(), any())).thenReturn(
+                BookTestDriveTool.BookingResult.builder()
+                        .success(true)
+                        .bookingId(8899L)
+                        .tenKhachHang("Trần Đức Nam")
+                        .soDienThoai("0912345678")
+                        .tenXe("AutoHub GT-e")
+                        .tenShowroom("Showroom Flagship Quận 7")
+                        .diaChiShowroom("Quận 7, TP.HCM")
+                        .thoiGianHen("09:00 ngày mai")
+                        .trangThai("CONFIRMED")
+                        .message("OK")
+                        .build()
+        );
+        var confirmedBooking = testDriveExecutor.execute(testDriveDecision, AiChatRequest.builder()
+                .prompt("Trần Đức Nam, 0912345678, Showroom Quận 7 ngày mai")
+                .transactionConfirmed(true)
+                .build());
+        assertNull(confirmedBooking.getPendingTransaction());
+        assertTrue(confirmedBooking.getAiAnswerText().contains("ĐĂNG KÝ LỊCH HẸN LÁI THỬ THÀNH CÔNG"));
+        verify(bookTestDriveTool).bookTestDrive(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("AI Mua xe yêu cầu xác nhận trước khi mở khóa chức năng đặt lịch hẹn lái xe")
+    void aiCarPurchaseRequiresConfirmationBeforeUnlockingTestDrive() {
+        when(plainChatClient.prompt()).thenThrow(new RuntimeException("Offline test LLM fallback"));
+
+        DongXe dongXe = new DongXe();
+        dongXe.setId(1L);
+        dongXe.setTenDongXe("AutoHub GT-e");
+        dongXe.setPhanKhuc("Luxury EV");
+
+        PhienBanXe variant = new PhienBanXe();
+        variant.setId(7L);
+        variant.setDongXe(dongXe);
+        variant.setTenPhienBan("AutoHub GT-e Grand Touring");
+        variant.setGiaNiemYet(BigDecimal.valueOf(2890000000L));
+        variant.setMucTienCoc(BigDecimal.valueOf(20000000L));
+        variant.setLoaiNhienLieu("Thuần điện");
+        variant.setDangHoatDong(true);
+        variant.setDeleted(false);
+
+        when(phienBanXeRepository.findAllActiveWithModelAndBrand()).thenReturn(List.of(variant));
+
+        AiChatRequest buyReq = AiChatRequest.builder()
+                .prompt("Tôi muốn mua xe AutoHub GT-e")
+                .build();
+        AiChatMessageDto pendingReply = orchestratorService.processUserChat(buyReq);
+
+        assertNotNull(pendingReply.getPendingTransaction());
+        assertEquals("CAR_PURCHASE", pendingReply.getPendingTransaction().getTransactionType());
+        assertEquals("Bạn có chắc chắn muốn xác nhận giao dịch này không?",
+                pendingReply.getPendingTransaction().getQuestion());
+        assertNull(pendingReply.getRecommendedVehicle());
+
+        AiChatRequest confirmBuyReq = AiChatRequest.builder()
+                .prompt("Xác nhận")
+                .transactionConfirmed(true)
+                .pendingTransactionType("CAR_PURCHASE")
+                .pendingTransactionPrompt(pendingReply.getPendingTransaction().getActionPrompt())
+                .build();
+        AiChatMessageDto confirmedReply = orchestratorService.processUserChat(confirmBuyReq);
+
+        assertNull(confirmedReply.getPendingTransaction());
+        assertNotNull(confirmedReply.getRecommendedVehicle());
+        assertTrue(confirmedReply.getContent().contains("XÁC NHẬN GIAO DỊCH MUA XE THÀNH CÔNG"));
+        assertTrue(confirmedReply.getSuggestedPrompts().stream()
+                .anyMatch(p -> p.contains("Đặt lịch hẹn lái xe")));
+
+        AiRouteDecision tdDecision = aiQueryRouter.fallbackHeuristicRouter("Đặt lịch hẹn lái xe AutoHub GT-e");
+        assertEquals(AiIntent.BOOK_TEST_DRIVE, tdDecision.intent());
     }
 }
 

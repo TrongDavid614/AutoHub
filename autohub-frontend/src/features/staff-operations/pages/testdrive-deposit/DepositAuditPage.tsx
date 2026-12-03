@@ -487,25 +487,30 @@ export const DepositAuditPage: React.FC = () => {
                 isDarkMode ? 'bg-[#171F33] border-[#3E4850]/60 text-[#DAE2FD]' : 'bg-white border-slate-200 text-slate-800'
               )}
             >
-              <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-slate-700">
+              <div className={cn('flex items-center justify-between border-b pb-3', isDarkMode ? 'border-slate-700' : 'border-slate-200')}>
                 <h3 id="modal-contract-title" className="font-bold text-sm">Xác Nhận Ký Hợp Đồng Mua Bán</h3>
                 <button
                   type="button"
                   onClick={() => setConfirmSignModal(null)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-200 cursor-pointer"
+                  className={cn('p-1 rounded-lg text-slate-400 cursor-pointer', isDarkMode ? 'hover:text-slate-200' : 'hover:text-slate-600')}
                   aria-label="Đóng hộp thoại"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <p className="text-xs text-slate-400">
-                Xác nhận khách hàng <strong className="text-white">{confirmSignModal.customerName}</strong> đã đến Showroom hoàn tất ký Hợp Đồng Mua Bán xe vật lý? Trạng thái phiếu cọc sẽ được chuyển sang <strong className="text-emerald-400">COMPLETED</strong> và số VIN sẽ chuyển sang <strong className="text-emerald-400">ĐÃ BÁN</strong>.
+              <p className={cn('text-xs leading-relaxed', isDarkMode ? 'text-slate-300' : 'text-slate-600')}>
+                Xác nhận khách hàng <strong className={cn('font-semibold', isDarkMode ? 'text-white' : 'text-slate-900')}>{confirmSignModal.customerName}</strong> đã đến Showroom hoàn tất ký Hợp Đồng Mua Bán xe vật lý? Trạng thái phiếu cọc sẽ được chuyển sang <strong className={isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}>COMPLETED</strong> và số VIN sẽ chuyển sang <strong className={isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}>ĐÃ BÁN</strong>.
               </p>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setConfirmSignModal(null)}
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                  className={cn(
+                    'px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors',
+                    isDarkMode
+                      ? 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                  )}
                 >
                   Hủy bỏ
                 </button>
