@@ -71,7 +71,11 @@ public class AdminUserRbacController {
                     boolean matchCccd = u.getSoCCCD() != null && u.getSoCCCD().contains(q);
                     return matchName || matchEmail || matchPhone || matchCccd;
                 })
-                .sorted(Comparator.comparing(NguoiDung::getId))
+                .sorted(
+                        Comparator.comparingInt((NguoiDung u) -> getRolePriority(u.getVaiTro()))
+                                .thenComparing(NguoiDung::getNgayTao, Comparator.nullsLast(Comparator.reverseOrder()))
+                                .thenComparing(NguoiDung::getId, Comparator.nullsLast(Comparator.reverseOrder()))
+                )
                 .map(this::toDto)
                 .toList();
 
@@ -205,6 +209,17 @@ public class AdminUserRbacController {
 
         NguoiDung saved = nguoiDungRepository.save(newUser);
         return ResponseEntity.ok(ApiResponse.ok(toDto(saved), "Tạo tài khoản người dùng mới thành công"));
+    }
+
+    private int getRolePriority(VaiTroNguoiDung role) {
+        if (role == null) {
+            return 3;
+        }
+        return switch (role) {
+            case ROLE_ADMIN -> 0;
+            case ROLE_STAFF -> 1;
+            case ROLE_CUSTOMER -> 2;
+        };
     }
 
     private AdminUserDto toDto(NguoiDung u) {
