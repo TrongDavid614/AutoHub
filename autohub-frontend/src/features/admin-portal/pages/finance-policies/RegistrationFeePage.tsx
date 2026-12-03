@@ -200,7 +200,7 @@ export const RegistrationFeePage: React.FC = () => {
           </div>
           <div className="mt-2">
             <div className="text-2xl font-bold font-mono text-emerald-600 dark:text-[#10B981]">
-              0.0% (Miễn 100%)
+              {Number(stats.evTaxRate ?? 0).toFixed(1)}% (Miễn {Math.max(0, 100 - (stats.evTaxRate ?? 0))}%)
             </div>
             <span className="text-[11px] text-emerald-500 mt-1 font-medium">Theo Nghị định Bộ Tài Chính</span>
           </div>
@@ -223,10 +223,10 @@ export const RegistrationFeePage: React.FC = () => {
           </div>
           <div className="mt-2">
             <div className="text-2xl font-bold font-mono text-purple-600 dark:text-purple-400">
-              20.000.000 ₫
+              {Number(stats.kv1LicensePlateFee ?? 20000000).toLocaleString('vi-VN')} ₫
             </div>
             <span className="text-[11px] text-slate-400 mt-1">
-              Các tỉnh thành KV2: 1.000.000 ₫
+              Các tỉnh thành KV2: {Number(stats.kv2LicensePlateFee ?? 1000000).toLocaleString('vi-VN')} ₫
             </span>
           </div>
         </div>
@@ -243,7 +243,7 @@ export const RegistrationFeePage: React.FC = () => {
       >
         <Info className="w-4 h-4 text-blue-500 flex-shrink-0" />
         <span>
-          Căn cứ Nghị định Chính phủ & Bộ Tài Chính: Ô tô thuần điện (EV) tiếp tục được miễn 100% lệ phí trước bạ; lệ phí cấp biển số Hà Nội & TP.HCM cố định 20.000.000 ₫/xe, các tỉnh thành khác 1.000.000 ₫/xe.
+          Căn cứ Nghị định Chính phủ & Bộ Tài Chính: Ô tô thuần điện (EV) hiện áp mức {Number(stats.evTaxRate ?? 0).toFixed(1)}% lệ phí trước bạ (miễn {Math.max(0, 100 - (stats.evTaxRate ?? 0))}%); lệ phí cấp biển số Hà Nội & TP.HCM {Number(stats.kv1LicensePlateFee ?? 20000000).toLocaleString('vi-VN')} ₫/xe, các tỉnh thành khác {Number(stats.kv2LicensePlateFee ?? 1000000).toLocaleString('vi-VN')} ₫/xe.
         </span>
       </div>
 
@@ -443,6 +443,7 @@ export const RegistrationFeePage: React.FC = () => {
         onSave={handleSaveFee}
         editingFee={editingFee}
         provinces={provinces}
+        configuredProvinceIds={stats.configuredProvinceIds ?? fees.map((f) => f.provinceId)}
         isSubmitting={isSubmitting}
       />
     </div>

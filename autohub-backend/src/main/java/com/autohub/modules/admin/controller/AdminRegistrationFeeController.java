@@ -71,9 +71,9 @@ public class AdminRegistrationFeeController {
                 .tinhThanh(tinhThanh)
                 .tyLePhiTruocBa(request.getRegistrationTaxRate())
                 .phiCapBienSo(request.getLicensePlateFee())
-                .phiDangKiem(request.getInspectionFee() != null ? request.getInspectionFee() : BigDecimal.valueOf(340000))
+                .phiDangKiem(request.getInspectionFee() != null ? request.getInspectionFee() : BigDecimal.valueOf(90000))
                 .phiBaoTriDuongBo(request.getRoadMaintenanceFee() != null ? request.getRoadMaintenanceFee() : BigDecimal.valueOf(1560000))
-                .phiBaoHiemTNDS(request.getMandatoryInsuranceFee() != null ? request.getMandatoryInsuranceFee() : BigDecimal.valueOf(873400))
+                .phiBaoHiemTNDS(request.getMandatoryInsuranceFee() != null ? request.getMandatoryInsuranceFee() : BigDecimal.valueOf(480700))
                 .ngayApDung(request.getEffectiveDate() != null ? request.getEffectiveDate() : LocalDate.now())
                 .ngayHetHieuLuc(request.getExpiryDate())
                 .build();
@@ -135,14 +135,38 @@ public class AdminRegistrationFeeController {
                 .average()
                 .orElse(10.0);
 
+        BigDecimal kv1PlateFee = fees.stream()
+                .filter(f -> f.getTinhThanh() != null
+                        && f.getTinhThanh().getPhanVungBienSo() != null
+                        && f.getTinhThanh().getPhanVungBienSo().contains("1")
+                        && f.getPhiCapBienSo() != null)
+                .map(BieuPhiLanBanh::getPhiCapBienSo)
+                .findFirst()
+                .orElse(BigDecimal.valueOf(20000000));
+
+        BigDecimal kv2PlateFee = fees.stream()
+                .filter(f -> f.getTinhThanh() != null
+                        && (f.getTinhThanh().getPhanVungBienSo() == null
+                        || !f.getTinhThanh().getPhanVungBienSo().contains("1"))
+                        && f.getPhiCapBienSo() != null)
+                .map(BieuPhiLanBanh::getPhiCapBienSo)
+                .findFirst()
+                .orElse(BigDecimal.valueOf(1000000));
+
+        List<Long> configuredProvinceIds = fees.stream()
+                .filter(f -> f.getTinhThanh() != null && f.getTinhThanh().getId() != null)
+                .map(f -> f.getTinhThanh().getId())
+                .distinct()
+                .toList();
+
         FeeStatsDto stats = FeeStatsDto.builder()
                 .totalProvinces(totalProvinces)
                 .configuredProvinces(configuredProvinces)
                 .avgRegistrationTaxRate(Math.round(avgTax * 10.0) / 10.0)
                 .evTaxRate(0.0)
-                .totalBankPartners(0)
-                .lowestInterestRate(0.0)
-                .maxLtv(0)
+                .kv1LicensePlateFee(kv1PlateFee)
+                .kv2LicensePlateFee(kv2PlateFee)
+                .configuredProvinceIds(configuredProvinceIds)
                 .build();
 
         return ResponseEntity.ok(ApiResponse.ok(stats, "Tải thống kê biểu phí lăn bánh thành công"));

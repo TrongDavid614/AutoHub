@@ -41,7 +41,7 @@ export interface FeeStats {
   configuredProvinces: number;
   avgRegistrationTaxRate: number;
   evTaxRate: number;
-  totalBankPartners?: number;
-  lowestInterestRate?: number;
-  maxLtv?: number;
+  kv1LicensePlateFee?: number;
+  kv2LicensePlateFee?: number;
+  configuredProvinceIds?: number[];
 }

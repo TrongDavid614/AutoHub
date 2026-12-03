@@ -15,6 +15,8 @@ export const useAdminFees = () => {
     configuredProvinces: 0,
     avgRegistrationTaxRate: 10.0,
     evTaxRate: 0.0,
+    kv1LicensePlateFee: 20000000,
+    kv2LicensePlateFee: 1000000,
   });
   const [provinces, setProvinces] = useState<ProvinceOption[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -142,8 +144,10 @@ export const useAdminFees = () => {
       await fetchFees(page, pageSize, keyword);
       await fetchStats();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Không thể lưu biểu phí';
+      const serverMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      const msg = serverMsg || (err instanceof Error ? err.message : 'Không thể lưu biểu phí');
       showToast(msg, 'error');
+      throw new Error(msg);
     } finally {
       setIsSubmitting(false);
     }
