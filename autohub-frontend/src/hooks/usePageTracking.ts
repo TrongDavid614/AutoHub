@@ -31,18 +31,15 @@ export const usePageTracking = ({
   const activeDwellRef = useRef<number>(0);
   const lastActiveTimestampRef = useRef<number>(Date.now());
   const isVisibleRef = useRef<boolean>(true);
-  const hasSentDwellRef = useRef<boolean>(false);
   const metadataRef = useRef(metadata);
 
   useEffect(() => {
     metadataRef.current = metadata;
   }, [metadata]);
 
-  // Hàm tính toán và gom toàn bộ thời gian thực sự đang nhìn vào trang
+  // Hàm tính toán và gửi phần thời gian dừng xem mới tích lũy (delta)
   const flushDwellTime = useCallback(
     (useBeacon = false) => {
-      if (hasSentDwellRef.current) return;
-
       // Cộng dồn thời gian active còn lại nếu tab vẫn đang hiển thị
       if (isVisibleRef.current) {
         const now = Date.now();
@@ -53,18 +50,18 @@ export const usePageTracking = ({
         }
       }
 
-      const totalDwell = activeDwellRef.current;
-      if (totalDwell >= minDwellSeconds) {
-        hasSentDwellRef.current = true;
+      const deltaDwell = activeDwellRef.current;
+      if (deltaDwell >= minDwellSeconds) {
+        activeDwellRef.current = 0;
         trackUserEvent(
           {
             loaiHanhVi: 'DWELL_TIME',
             loaiThucThe,
             maThucThe,
-            thoiGianDungXem: totalDwell,
+            thoiGianDungXem: deltaDwell,
             duLieuBoSung: {
               ...(metadataRef.current || {}),
-              dwellSeconds: totalDwell,
+              dwellSeconds: deltaDwell,
             },
           },
           { useBeacon }
@@ -82,7 +79,6 @@ export const usePageTracking = ({
     lastActiveTimestampRef.current = Date.now();
     isVisibleRef.current =
       typeof document !== 'undefined' ? document.visibilityState === 'visible' : true;
-    hasSentDwellRef.current = false;
 
     // 2. Gửi sự kiện xem ban đầu (VIEW_PRODUCT)
     if (autoTrackView) {
@@ -97,16 +93,18 @@ export const usePageTracking = ({
       });
     }
 
-    // 3. Xử lý khi người dùng chuyển tab hoặc ẩn cửa sổ (Page Visibility API)
+    // 3. Heartbeat mỗi 30 giây khi tab đang mở để số liệu Dwell Time cập nhật gần real-time
+    const heartbeatInterval = window.setInterval(() => {
+      if (isVisibleRef.current) {
+        flushDwellTime(false);
+      }
+    }, 30_000);
+
+    // 4. Xử lý khi người dùng chuyển tab hoặc ẩn cửa sổ (Page Visibility API)
     const handleVisibilityChange = () => {
       const now = Date.now();
       if (document.visibilityState === 'hidden') {
-        if (isVisibleRef.current) {
-          const chunk = Math.round((now - lastActiveTimestampRef.current) / 1000);
-          if (chunk > 0) {
-            activeDwellRef.current += chunk;
-          }
-        }
+        flushDwellTime(true);
         isVisibleRef.current = false;
       } else {
         isVisibleRef.current = true;
@@ -114,7 +112,7 @@ export const usePageTracking = ({
       }
     };
 
-    // 4. Xử lý khi người dùng đóng tab hoặc điều hướng ngoài (pagehide / beforeunload)
+    // 5. Xử lý khi người dùng đóng tab hoặc điều hướng ngoài (pagehide)
     const handlePageHide = () => {
       flushDwellTime(true);
     };
@@ -123,6 +121,7 @@ export const usePageTracking = ({
     window.addEventListener('pagehide', handlePageHide);
 
     return () => {
+      window.clearInterval(heartbeatInterval);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', handlePageHide);
       flushDwellTime(false);
