@@ -1,22 +1,36 @@
 package com.autohub.core.ai.router;
 
+import com.autohub.core.accessory.entity.PhuKien;
+import com.autohub.core.accessory.repository.PhuKienRepository;
 import com.autohub.core.ai.dto.AiRouteDecision;
 import com.autohub.core.ai.dto.AiRouteDecision.AiIntent;
+import com.autohub.core.ai.tools.AccessoryCompatibilityTool;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Slf4j
 @Service
 public class AiQueryRouter {
 
     private final ChatClient plainChatClient;
+    private final PhuKienRepository phuKienRepository;
 
-    public AiQueryRouter(@Qualifier("plainChatClient") ChatClient plainChatClient) {
+    @Autowired
+    public AiQueryRouter(
+            @Qualifier("plainChatClient") ChatClient plainChatClient,
+            PhuKienRepository phuKienRepository) {
         this.plainChatClient = plainChatClient;
+        this.phuKienRepository = phuKienRepository;
+    }
+
+    public AiQueryRouter(ChatClient plainChatClient) {
+        this(plainChatClient, null);
     }
 
     private static final String ROUTER_SYSTEM_PROMPT = """
@@ -35,8 +49,8 @@ public class AiQueryRouter {
                - Trích xuất tên xe vào `carKeyword` và tên showroom/quận vào `location` (nếu có).
             4. DEPOSIT_POLICY_72H: Hỏi quy chế đặt cọc giữ xe 72h, hoàn tiền 100%, yêu cầu đặt cọc xe HOẶC kiểm tra chuyển khoản/thanh toán tiền cọc SePay ("tôi đã chuyển khoản", "kiểm tra thanh toán", "đã nhận được tiền cọc chưa", "kiểm tra sepay").
             5. BATTERY_WARRANTY_POLICY: Hỏi về pin xe điện, bảo hành pin, công nghệ sạc 800V SiC, tuổi thọ pin, chai pin, thuê/đổi pin.
-            6. ACCESSORY_COMPATIBILITY: Tìm phụ kiện, bộ sạc tại nhà (Wallbox), trạm sạc, thảm sàn, camera hành trình, dán phim cách nhiệt.
-            7. CAR_CONSULTATION: Hỏi thông tin dòng xe, so sánh xe, thông số kỹ thuật, giá niêm yết, tìm xe theo ngân sách, số chỗ ngồi, hoặc xếp hạng xe.
+            6. ACCESSORY_COMPATIBILITY: Tìm hoặc muốn mua phụ kiện, dụng cụ, đồ chơi xe, bộ sạc tại nhà (Wallbox), trạm sạc, thảm lót sàn, camera hành trình, dán phim cách nhiệt, cảm biến áp suất lốp (TPMS Solar), bơm lốp, máy lọc không khí, gối tựa đầu, bộ chuyển nguồn V2L.
+            7. CAR_CONSULTATION: Hỏi thông tin dòng xe ô tô, so sánh xe, thông số kỹ thuật, giá niêm yết, tìm xe theo ngân sách, số chỗ ngồi, hoặc xếp hạng xe. KHÔNG chọn CAR_CONSULTATION nếu người dùng đang hỏi mua phụ kiện/dụng cụ ô tô.
                - `sortOrder` = "PRICE_DESC" nếu có: "đắt nhất", "mắc nhất", "cao nhất", "sang nhất", "vip nhất".
                - `sortOrder` = "PRICE_ASC" nếu có: "rẻ nhất", "thấp nhất", "kinh tế nhất", "tiết kiệm nhất", "giá rẻ".
                - `sortOrder` = "ACCELERATION_ASC" nếu có: "nhanh nhất", "tăng tốc tốt nhất", "mạnh nhất".
@@ -61,6 +75,9 @@ public class AiQueryRouter {
             User: "Showroom Quận 7 còn sẵn xe giao ngay không?"
             Output: {"intent": "INVENTORY_SHOWROOM_CHECK", "sortOrder": "DEFAULT", "province": null, "carKeyword": null}
 
+            User: "Tôi muốn mua Cảm biến áp suất lốp van trong TPMS Solar"
+            Output: {"intent": "ACCESSORY_COMPATIBILITY", "sortOrder": "DEFAULT", "province": null, "carKeyword": null}
+
             User: "Xin chào"
             Output: {"intent": "GENERAL_GREETING", "sortOrder": "DEFAULT", "province": null, "carKeyword": null}
             </examples>
@@ -83,6 +100,16 @@ public class AiQueryRouter {
                     .entity(AiRouteDecision.class);
 
             if (decision != null && decision.intent() != null) {
+                if ((decision.intent() == AiIntent.CAR_CONSULTATION
+                        || decision.intent() == AiIntent.GENERAL_CONVERSATION
+                        || decision.intent() == AiIntent.GENERAL_GREETING)
+                        && isAccessoryQuery(prompt)) {
+                    log.info("[AI Router] Phát hiện từ khóa/sản phẩm phụ kiện thực tế trong prompt -> chuyển hướng sang ACCESSORY_COMPATIBILITY");
+                    return new AiRouteDecision(
+                            AiIntent.ACCESSORY_COMPATIBILITY,
+                            null, null, null, null, null,
+                            null, prompt, "DEFAULT", 0.98);
+                }
                 log.info("[AI Router] Phân loại thành công -> Intent: {}, sortOrder: {}, vehicle: {}, province: {}",
                         decision.intent(), decision.sortOrder(), decision.targetVehicleName(), decision.province());
                 return decision;
@@ -177,9 +204,8 @@ public class AiQueryRouter {
                     null, prompt, "DEFAULT", 0.95);
         }
 
-        // 5. Kiểm tra Phụ Kiện / Trạm Sạc / Thảm / Camera
-        if (pLower.contains("phụ kiện") || pLower.contains("sạc") || pLower.contains("thảm") ||
-                pLower.contains("camera") || pLower.contains("dán phim") || pLower.contains("bơm lốp")) {
+        // 5. Kiểm tra Phụ Kiện / Dụng Cụ / Trạm Sạc / Thảm / Camera / Cảm Biến
+        if (isAccessoryQuery(prompt)) {
             return new AiRouteDecision(
                     AiIntent.ACCESSORY_COMPATIBILITY,
                     null, null, null, null, null,
@@ -317,5 +343,62 @@ public class AiQueryRouter {
         if (pLower.contains("touring"))
             return "AutoHub GT-e Grand Touring";
         return null;
+    }
+
+    private boolean isAccessoryQuery(String prompt) {
+        if (prompt == null || prompt.isBlank()) {
+            return false;
+        }
+        String pLower = prompt.toLowerCase();
+        String pNorm = AccessoryCompatibilityTool.normalizeText(prompt);
+
+        boolean hasExplicitAccessoryKeyword = pLower.contains("phụ kiện") || pLower.contains("dụng cụ")
+                || pLower.contains("phụ tùng") || pLower.contains("đồ chơi")
+                || pLower.contains("wallbox") || pLower.contains("thảm")
+                || pLower.contains("camera") || pLower.contains("dán phim") || pLower.contains("phim cách nhiệt")
+                || pLower.contains("bơm lốp") || pLower.contains("cảm biến") || pLower.contains("áp suất lốp")
+                || pNorm.contains("tpms") || pLower.contains("lọc không khí") || pNorm.contains("pureair")
+                || pLower.contains("gối tựa") || pLower.contains("chuyển nguồn") || pNorm.contains("v2l")
+                || pLower.contains("bọc vô lăng") || pLower.contains("lót cốp") || pLower.contains("che nắng")
+                || pLower.contains("bạt phủ") || pLower.contains("cánh gió") || pLower.contains("nước hoa")
+                || (pLower.contains("sạc") && !pLower.contains("pin") && !pLower.contains("800v"));
+
+        if (hasExplicitAccessoryKeyword) {
+            return true;
+        }
+
+        boolean isCarSpecificQuery = pLower.contains("xe điện") || pLower.contains("ô tô")
+                || pLower.contains("7 chỗ") || pLower.contains("5 chỗ") || pLower.contains("4 chỗ")
+                || pLower.contains("bảy chỗ") || pLower.contains("năm chỗ")
+                || pLower.contains("dòng xe") || pLower.contains("mẫu xe") || pLower.contains("giá xe")
+                || pLower.contains("bảng giá") || pLower.contains("mua xe") || pLower.contains("tìm xe")
+                || pLower.contains("suv") || pLower.contains("sedan");
+
+        if (isCarSpecificQuery) {
+            return false;
+        }
+
+        if (phuKienRepository != null) {
+            List<String> tokens = AccessoryCompatibilityTool.extractSearchTokens(prompt);
+            if (!tokens.isEmpty()) {
+                for (PhuKien pk : phuKienRepository.findAll()) {
+                    if (!pk.isDangHoatDong()) {
+                        continue;
+                    }
+                    String accNameNorm = AccessoryCompatibilityTool.normalizeText(pk.getTenPhuKien());
+                    if (!accNameNorm.isEmpty() && pNorm.contains(accNameNorm)) {
+                        return true;
+                    }
+                    var accWords = AccessoryCompatibilityTool.toWordSet(accNameNorm);
+                    long matchedInName = tokens.stream()
+                            .filter(t -> t.length() >= 3 && accWords.contains(t))
+                            .count();
+                    if (matchedInName >= 2 || (tokens.size() == 1 && accWords.contains(tokens.get(0)))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 }

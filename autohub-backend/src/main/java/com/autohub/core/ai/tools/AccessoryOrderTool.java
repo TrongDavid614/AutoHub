@@ -6,6 +6,7 @@ import com.autohub.core.accessory.entity.ChiTietGioHangId;
 import com.autohub.core.accessory.entity.DonHangPhuKien;
 import com.autohub.core.accessory.entity.GioHang;
 import com.autohub.core.accessory.entity.PhuKien;
+import com.autohub.core.ai.tools.AccessoryCompatibilityTool;
 import com.autohub.core.accessory.repository.ChiTietDonHangRepository;
 import com.autohub.core.accessory.repository.ChiTietGioHangRepository;
 import com.autohub.core.accessory.repository.DonHangPhuKienRepository;
@@ -249,20 +250,33 @@ public class AccessoryOrderTool {
     // --- HÀM TRỢ GIÚP (HELPER METHODS) ---
 
     private PhuKien findMatchingAccessory(String keyword) {
-        List<PhuKien> accessories = phuKienRepository.findAll();
-        String kw = keyword != null ? keyword.trim().toLowerCase() : "";
-        return accessories.stream()
+        List<PhuKien> accessories = phuKienRepository.findAll().stream()
                 .filter(PhuKien::isDangHoatDong)
-                .filter(a -> {
-                    if (kw.isEmpty())
-                        return true;
-                    boolean matchName = a.getTenPhuKien() != null && a.getTenPhuKien().toLowerCase().contains(kw);
-                    boolean matchBrand = a.getThuongHieu() != null && a.getThuongHieu().toLowerCase().contains(kw);
-                    boolean matchDesc = a.getQuyCachLapDat() != null && a.getQuyCachLapDat().toLowerCase().contains(kw);
-                    return matchName || matchBrand || matchDesc;
-                })
-                .findFirst()
-                .orElse(accessories.isEmpty() ? null : accessories.get(0));
+                .toList();
+        List<String> tokens = AccessoryCompatibilityTool.extractSearchTokens(keyword);
+        String normPrompt = AccessoryCompatibilityTool.normalizeText(keyword);
+
+        PhuKien best = null;
+        int bestScore = 0;
+        for (PhuKien a : accessories) {
+            String nameNorm = AccessoryCompatibilityTool.normalizeText(a.getTenPhuKien());
+            String brandNorm = AccessoryCompatibilityTool.normalizeText(a.getThuongHieu());
+            String descNorm = AccessoryCompatibilityTool.normalizeText(a.getQuyCachLapDat());
+            int score = 0;
+            if (!nameNorm.isEmpty() && !normPrompt.isEmpty() && normPrompt.contains(nameNorm)) {
+                score += 200;
+            }
+            for (String token : tokens) {
+                if (nameNorm.contains(token)) score += 25;
+                else if (brandNorm.contains(token)) score += 12;
+                else if (descNorm.contains(token)) score += 8;
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                best = a;
+            }
+        }
+        return best;
     }
 
     private NguoiDung resolveUser(String identifier) {

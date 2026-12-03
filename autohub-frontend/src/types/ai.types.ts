@@ -29,6 +29,10 @@ export interface AiRecommendedVehicle {
 
 export interface AiRecommendedAccessory {
   accessoryId: number;
+  categoryId?: number;
+  categoryName?: string;
+  brand?: string;
+  stockQuantity?: number;
   matchPercentage: number;
   badgeTitle: string;
   name: string;
