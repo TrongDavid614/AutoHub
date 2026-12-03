@@ -35,6 +35,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -449,18 +451,31 @@ public class CustomerOrderController {
         Voucher appliedVoucher = null;
         BigDecimal discount = BigDecimal.ZERO;
         if (req.getVoucherCode() != null && !req.getVoucherCode().isBlank()) {
-            Optional<Voucher> vOpt = voucherRepository.findByMaVoucher(req.getVoucherCode().trim().toUpperCase());
-            if (vOpt.isPresent()) {
-                Voucher v = vOpt.get();
-                if (v.isDangHoatDong() && (v.getNgayHetHan() == null || !v.getNgayHetHan().isBefore(java.time.LocalDate.now()))) {
-                    appliedVoucher = v;
-                    if (appliedVoucher.getPhanTramGiam() != null) {
-                        discount = subtotal.multiply(BigDecimal.valueOf(appliedVoucher.getPhanTramGiam())).divide(BigDecimal.valueOf(100));
-                    }
-                    if (appliedVoucher.getGiamToiDa() != null && discount.compareTo(appliedVoucher.getGiamToiDa()) > 0) {
-                        discount = appliedVoucher.getGiamToiDa();
-                    }
-                }
+            String voucherCodeClean = req.getVoucherCode().trim().toUpperCase();
+            Optional<Voucher> vOpt = voucherRepository.findByMaVoucher(voucherCodeClean);
+            if (vOpt.isEmpty()) {
+                return ResponseEntity.badRequest().body(ApiResponse.error("Mã ưu đãi '" + voucherCodeClean + "' không tồn tại trong hệ thống"));
+            }
+            Voucher v = vOpt.get();
+            LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+            if (!v.isDangHoatDong()) {
+                return ResponseEntity.badRequest().body(ApiResponse.error("Mã ưu đãi '" + voucherCodeClean + "' đã tạm dừng hoạt động"));
+            }
+            if (v.getNgayHetHan() != null && v.getNgayHetHan().isBefore(today)) {
+                return ResponseEntity.badRequest().body(ApiResponse.error("Mã ưu đãi '" + voucherCodeClean + "' đã hết hạn vào ngày " + v.getNgayHetHan()));
+            }
+            appliedVoucher = v;
+            if (appliedVoucher.getPhanTramGiam() != null && subtotal.compareTo(BigDecimal.ZERO) > 0) {
+                discount = subtotal.multiply(BigDecimal.valueOf(appliedVoucher.getPhanTramGiam()))
+                        .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
+            }
+            if (appliedVoucher.getGiamToiDa() != null
+                    && appliedVoucher.getGiamToiDa().compareTo(BigDecimal.ZERO) > 0
+                    && discount.compareTo(appliedVoucher.getGiamToiDa()) > 0) {
+                discount = appliedVoucher.getGiamToiDa();
+            }
+            if (discount.compareTo(subtotal) > 0) {
+                discount = subtotal;
             }
         }
 

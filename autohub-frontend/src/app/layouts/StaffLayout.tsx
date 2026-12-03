@@ -120,7 +120,7 @@ const StaffLayoutContent: React.FC = () => {
         items: [
           {
             to: '/staff/fulfillment',
-            label: 'Đóng gói xuất kho',
+            label: 'Đóng gói và xuất kho',
             icon: Package,
             badgeCount: counts?.pendingOrders,
           },

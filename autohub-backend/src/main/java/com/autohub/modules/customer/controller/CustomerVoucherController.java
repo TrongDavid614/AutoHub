@@ -10,7 +10,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -19,6 +21,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CustomerVoucherController {
 
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private final VoucherRepository voucherRepository;
 
     @Getter
@@ -46,22 +49,29 @@ public class CustomerVoucherController {
 
         Voucher voucher = voucherOpt.get();
 
+        LocalDate today = LocalDate.now(VN_ZONE);
+
         if (!voucher.isDangHoatDong()) {
             return ResponseEntity.badRequest().body(ApiResponse.error("Mã ưu đãi '" + code + "' đã bị tạm khóa hoặc ngừng chương trình"));
         }
 
-        if (voucher.getNgayHetHan() != null && voucher.getNgayHetHan().isBefore(LocalDate.now())) {
+        if (voucher.getNgayHetHan() != null && voucher.getNgayHetHan().isBefore(today)) {
             return ResponseEntity.badRequest().body(ApiResponse.error("Mã ưu đãi '" + code + "' đã hết hạn vào ngày " + voucher.getNgayHetHan()));
         }
 
         BigDecimal discount = BigDecimal.ZERO;
         if (voucher.getPhanTramGiam() != null && subtotal.compareTo(BigDecimal.ZERO) > 0) {
             discount = subtotal.multiply(BigDecimal.valueOf(voucher.getPhanTramGiam()))
-                    .divide(BigDecimal.valueOf(100));
+                    .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
         }
 
-        if (voucher.getGiamToiDa() != null && discount.compareTo(voucher.getGiamToiDa()) > 0) {
+        if (voucher.getGiamToiDa() != null
+                && voucher.getGiamToiDa().compareTo(BigDecimal.ZERO) > 0
+                && discount.compareTo(voucher.getGiamToiDa()) > 0) {
             discount = voucher.getGiamToiDa();
+        }
+        if (subtotal.compareTo(BigDecimal.ZERO) > 0 && discount.compareTo(subtotal) > 0) {
+            discount = subtotal;
         }
 
         Map<String, Object> data = new HashMap<>();
@@ -89,7 +99,7 @@ public class CustomerVoucherController {
 
     @GetMapping("/available")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getAvailableVouchers() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(VN_ZONE);
         List<Voucher> active = voucherRepository.findAll().stream()
                 .filter(v -> v.isDangHoatDong() && (v.getNgayHetHan() == null || !v.getNgayHetHan().isBefore(today)))
                 .collect(Collectors.toList());

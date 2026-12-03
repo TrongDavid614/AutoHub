@@ -1,8 +1,20 @@
 package com.autohub.core.ai;
 
+import com.autohub.common.security.CurrentUserResolver;
+import com.autohub.core.accessory.entity.ChiTietDonHang;
+import com.autohub.core.accessory.entity.ChiTietGioHang;
+import com.autohub.core.accessory.entity.ChiTietGioHangId;
 import com.autohub.core.accessory.entity.DanhMucPhuKien;
+import com.autohub.core.accessory.entity.DonHangPhuKien;
+import com.autohub.core.accessory.entity.GioHang;
 import com.autohub.core.accessory.entity.PhuKien;
+import com.autohub.core.accessory.entity.PhuongThucVanChuyen;
+import com.autohub.core.accessory.repository.ChiTietDonHangRepository;
+import com.autohub.core.accessory.repository.ChiTietGioHangRepository;
+import com.autohub.core.accessory.repository.DonHangPhuKienRepository;
+import com.autohub.core.accessory.repository.GioHangRepository;
 import com.autohub.core.accessory.repository.PhuKienRepository;
+import com.autohub.core.accessory.repository.PhuongThucVanChuyenRepository;
 import com.autohub.core.ai.dto.AiChatMessageDto;
 import com.autohub.core.ai.dto.AiChatRequest;
 import com.autohub.core.ai.dto.AiRouteDecision;
@@ -12,27 +24,37 @@ import com.autohub.core.ai.executor.CarCatalogExecutor;
 import com.autohub.core.ai.router.AiQueryRouter;
 import com.autohub.core.ai.service.AiOrchestratorService;
 import com.autohub.core.ai.tools.AccessoryCompatibilityTool;
+import com.autohub.core.ai.tools.AccessoryOrderTool;
 import com.autohub.core.car.repository.HinhAnhXeRepository;
 import com.autohub.core.car.repository.PhienBanXeRepository;
 import com.autohub.core.engagement.repository.NhatKyTuVanRepository;
 import com.autohub.core.engagement.repository.YeuCauTuVanRepository;
+import com.autohub.core.enums.PhuongThucThanhToan;
+import com.autohub.core.enums.TrangThaiDonHang;
+import com.autohub.core.enums.VaiTroNguoiDung;
+import com.autohub.core.user.entity.NguoiDung;
 import com.autohub.core.user.repository.NguoiDungRepository;
 import com.autohub.core.user.repository.NhatKyHanhViRepository;
+import com.autohub.core.user.repository.SoDiaChiRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.data.domain.Page;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -40,6 +62,13 @@ class AiAccessoryRoutingAndSearchUnitTest {
 
     @Mock private ChatClient plainChatClient;
     @Mock private PhuKienRepository phuKienRepository;
+    @Mock private GioHangRepository gioHangRepository;
+    @Mock private ChiTietGioHangRepository chiTietGioHangRepository;
+    @Mock private DonHangPhuKienRepository donHangPhuKienRepository;
+    @Mock private ChiTietDonHangRepository chiTietDonHangRepository;
+    @Mock private PhuongThucVanChuyenRepository phuongThucVanChuyenRepository;
+    @Mock private SoDiaChiRepository soDiaChiRepository;
+    @Mock private CurrentUserResolver currentUserResolver;
     @Mock private PhienBanXeRepository phienBanXeRepository;
     @Mock private HinhAnhXeRepository hinhAnhXeRepository;
     @Mock private NhatKyTuVanRepository nhatKyTuVanRepository;
@@ -48,9 +77,12 @@ class AiAccessoryRoutingAndSearchUnitTest {
     @Mock private NhatKyHanhViRepository nhatKyHanhViRepository;
 
     private AccessoryCompatibilityTool compatibilityTool;
+    private AccessoryOrderTool accessoryOrderTool;
     private AiQueryRouter aiQueryRouter;
     private AiOrchestratorService orchestratorService;
 
+    private PhuKien tpms;
+    private NguoiDung customer;
     private List<PhuKien> catalog;
 
     @BeforeEach
@@ -89,7 +121,7 @@ class AiAccessoryRoutingAndSearchUnitTest {
                 .build();
         camera.setId(2L);
 
-        PhuKien tpms = PhuKien.builder()
+        tpms = PhuKien.builder()
                 .danhMucPhuKien(safetyCat)
                 .tenPhuKien("Cảm biến áp suất lốp van trong TPMS Solar")
                 .thuongHieu("AutoHub Vision")
@@ -102,15 +134,72 @@ class AiAccessoryRoutingAndSearchUnitTest {
                 .build();
         tpms.setId(9L);
 
-        catalog = List.of(wallbox, camera, tpms);
+        customer = NguoiDung.builder()
+                .hoTen("Trần Đức Nam")
+                .email("a@gmail.com")
+                .matKhauBam("hash")
+                .soDienThoai("0777777777")
+                .vaiTro(VaiTroNguoiDung.ROLE_CUSTOMER)
+                .build();
+        customer.setId(103L);
+
+        PhuongThucVanChuyen standardShip = PhuongThucVanChuyen.builder()
+                .maPhuongThuc("STANDARD")
+                .tenPhuongThuc("Giao hàng tiêu chuẩn AutoHub Logistics")
+                .chiPhi(BigDecimal.ZERO)
+                .thoiGianDuKien("1-2 ngày")
+                .dangHoatDong(true)
+                .build();
+        standardShip.setId(1L);
+
+        PhuKien portableBooster = PhuKien.builder()
+                .danhMucPhuKien(chargeCat)
+                .tenPhuKien("Bộ sạc di động khẩn cấp 3.5kW Portable Booster")
+                .thuongHieu("AutoHub Power")
+                .giaBan(BigDecimal.valueOf(5200000))
+                .soLuongTon(20)
+                .quyCachLapDat("Cắm điện 220V Schuko 16A dài 5m màn hình OLED hiển thị công suất")
+                .hinhAnh("https://api.builder.io/portable.png")
+                .dungChung(true)
+                .dangHoatDong(true)
+                .build();
+        portableBooster.setId(5L);
+
+        catalog = List.of(wallbox, camera, portableBooster, tpms);
         lenient().when(phuKienRepository.findAll()).thenReturn(catalog);
+        lenient().when(phuKienRepository.findById(1L)).thenReturn(Optional.of(wallbox));
+        lenient().when(phuKienRepository.findById(2L)).thenReturn(Optional.of(camera));
+        lenient().when(phuKienRepository.findById(5L)).thenReturn(Optional.of(portableBooster));
+        lenient().when(phuKienRepository.findById(9L)).thenReturn(Optional.of(tpms));
         lenient().when(yeuCauTuVanRepository.findAll(any(org.springframework.data.domain.Pageable.class))).thenReturn(Page.empty());
         lenient().when(nguoiDungRepository.findAll(any(org.springframework.data.domain.Pageable.class))).thenReturn(Page.empty());
+        lenient().when(phuongThucVanChuyenRepository.findByMaPhuongThucIgnoreCase("STANDARD")).thenReturn(Optional.of(standardShip));
+        lenient().when(donHangPhuKienRepository.findByMaDonHang(any())).thenReturn(Optional.empty());
+        lenient().when(donHangPhuKienRepository.save(any(DonHangPhuKien.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(chiTietDonHangRepository.save(any(ChiTietDonHang.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(gioHangRepository.save(any(GioHang.class))).thenAnswer(inv -> {
+            GioHang g = inv.getArgument(0);
+            if (g.getId() == null) g.setId(10L);
+            return g;
+        });
+        lenient().when(chiTietGioHangRepository.findById(any(ChiTietGioHangId.class))).thenReturn(Optional.empty());
+        lenient().when(chiTietGioHangRepository.save(any(ChiTietGioHang.class))).thenAnswer(inv -> inv.getArgument(0));
 
         compatibilityTool = new AccessoryCompatibilityTool(phuKienRepository);
+        accessoryOrderTool = new AccessoryOrderTool(
+                phuKienRepository,
+                gioHangRepository,
+                chiTietGioHangRepository,
+                donHangPhuKienRepository,
+                chiTietDonHangRepository,
+                nguoiDungRepository,
+                currentUserResolver,
+                soDiaChiRepository,
+                phuongThucVanChuyenRepository,
+                compatibilityTool);
         aiQueryRouter = new AiQueryRouter(plainChatClient, phuKienRepository);
 
-        AccessoryExecutor accessoryExecutor = new AccessoryExecutor(compatibilityTool);
+        AccessoryExecutor accessoryExecutor = new AccessoryExecutor(compatibilityTool, accessoryOrderTool);
         CarCatalogExecutor carCatalogExecutor = new CarCatalogExecutor(phienBanXeRepository, hinhAnhXeRepository);
         orchestratorService = new AiOrchestratorService(
                 aiQueryRouter,
@@ -179,6 +268,191 @@ class AiAccessoryRoutingAndSearchUnitTest {
         assertEquals("NONE", reply.getUiBlockType());
         assertNull(reply.getRecommendedVehicle());
         assertNull(reply.getRecommendedAccessory());
+    }
+
+    @Test
+    @DisplayName("Prompt 'tôi muốn đặt phụ kiện' đi vào luồng chọn sản phẩm và hướng dẫn đặt hàng")
+    void genericAccessoryOrderPromptGuidesCustomerWithCatalog() {
+        when(plainChatClient.prompt()).thenThrow(new RuntimeException("Offline test LLM fallback"));
+
+        AiRouteDecision decision = aiQueryRouter.fallbackHeuristicRouter("tôi muốn đặt phụ kiện");
+        assertEquals(AiIntent.ACCESSORY_COMPATIBILITY, decision.intent());
+
+        AiChatRequest req = new AiChatRequest();
+        req.setPrompt("tôi muốn đặt phụ kiện");
+
+        AiChatMessageDto reply = orchestratorService.processUserChat(req);
+
+        assertEquals("NONE", reply.getUiBlockType());
+        assertTrue(reply.getContent().contains("CHỌN PHỤ KIỆN ĐỂ ĐẶT HÀNG"));
+        assertTrue(reply.getContent().contains("TPMS Solar"));
+    }
+
+    @Test
+    @DisplayName("Đặt phụ kiện kèm SĐT + địa chỉ + SEPAY không bị chuyển nhầm sang Lái thử/Cọc xe, trừ tồn kho và trả VietQR")
+    void accessoryOrderWithPhoneAndSepayCreatesOrderDecrementsStockAndReturnsVietQr() {
+        when(plainChatClient.prompt()).thenThrow(new RuntimeException("Offline test LLM fallback"));
+        when(currentUserResolver.findAuthenticatedUserOrNull()).thenReturn(customer);
+
+        String orderPrompt = "Đặt Cảm biến áp suất lốp van trong TPMS Solar x2, Trần Đức Nam, 0777777777, 123 Lê Lợi, Q.1, TP.HCM, SEPAY";
+        AiRouteDecision decision = aiQueryRouter.fallbackHeuristicRouter(orderPrompt);
+        assertEquals(AiIntent.ACCESSORY_COMPATIBILITY, decision.intent());
+
+        AiChatRequest req = new AiChatRequest();
+        req.setPrompt(orderPrompt);
+
+        AiChatMessageDto reply = orchestratorService.processUserChat(req);
+
+        assertTrue(reply.getContent().contains("ĐẶT HÀNG PHỤ KIỆN THÀNH CÔNG"));
+        assertTrue(reply.getContent().contains("AH-ACC-"));
+        assertTrue(reply.getContent().contains("![Mã VietQR Thanh Toán SePay](https://qr.sepay.vn/img?"));
+        assertEquals(37, tpms.getSoLuongTon());
+
+        ArgumentCaptor<DonHangPhuKien> orderCaptor = ArgumentCaptor.forClass(DonHangPhuKien.class);
+        verify(donHangPhuKienRepository).save(orderCaptor.capture());
+        DonHangPhuKien savedOrder = orderCaptor.getValue();
+        assertEquals(PhuongThucThanhToan.SEPAY, savedOrder.getPhuongThucThanhToan());
+        assertEquals(TrangThaiDonHang.PENDING_PAYMENT, savedOrder.getTrangThai());
+        assertNotNull(savedOrder.getHanThanhToan());
+        assertEquals(0, BigDecimal.valueOf(2900000).compareTo(savedOrder.getTongTien()));
+        assertEquals("0777777777", savedOrder.getSoDienThoaiNhan());
+        assertEquals("123 Lê Lợi, Q.1, TP.HCM", savedOrder.getDiaChiGiaoHang());
+    }
+
+    @Test
+    @DisplayName("Đặt phụ kiện bằng COD tạo đơn PENDING không có hạn thanh toán và giữ chuẩn SĐT 10 số")
+    void accessoryOrderWithCodCreatesPendingOrderWithoutDeadline() {
+        when(plainChatClient.prompt()).thenThrow(new RuntimeException("Offline test LLM fallback"));
+        when(nguoiDungRepository.findBySoDienThoai("0777777777")).thenReturn(Optional.of(customer));
+
+        String orderPrompt = "Đặt Cảm biến áp suất lốp van trong TPMS Solar, Trần Đức Nam, 0777777777, 123 Lê Lợi Q1, COD";
+        AiChatRequest req = new AiChatRequest();
+        req.setPrompt(orderPrompt);
+
+        AiChatMessageDto reply = orchestratorService.processUserChat(req);
+
+        assertTrue(reply.getContent().contains("ĐẶT HÀNG PHỤ KIỆN THÀNH CÔNG"));
+        assertFalse(reply.getContent().contains("![Mã VietQR"));
+        assertEquals(38, tpms.getSoLuongTon());
+
+        ArgumentCaptor<DonHangPhuKien> orderCaptor = ArgumentCaptor.forClass(DonHangPhuKien.class);
+        verify(donHangPhuKienRepository).save(orderCaptor.capture());
+        DonHangPhuKien savedOrder = orderCaptor.getValue();
+        assertEquals(PhuongThucThanhToan.COD, savedOrder.getPhuongThucThanhToan());
+        assertEquals(TrangThaiDonHang.PENDING, savedOrder.getTrangThai());
+        assertNull(savedOrder.getHanThanhToan());
+        assertEquals(0, BigDecimal.valueOf(1450000).compareTo(savedOrder.getTongTien()));
+    }
+
+    @Test
+    @DisplayName("Thêm phụ kiện vào giỏ hàng qua AI lưu giỏ hàng DB và trả thông báo xác nhận")
+    void addAccessoryToCartSavesCartAndConfirms() {
+        when(plainChatClient.prompt()).thenThrow(new RuntimeException("Offline test LLM fallback"));
+        when(currentUserResolver.findAuthenticatedUserOrNull()).thenReturn(customer);
+        when(gioHangRepository.findByNguoiDungId(103L)).thenReturn(Optional.empty());
+
+        AiChatRequest req = new AiChatRequest();
+        req.setPrompt("Thêm Cảm biến áp suất lốp van trong TPMS Solar vào giỏ hàng");
+
+        AiChatMessageDto reply = orchestratorService.processUserChat(req);
+
+        assertTrue(reply.getContent().contains("ĐÃ THÊM PHỤ KIỆN VÀO GIỎ HÀNG THÀNH CÔNG"));
+        assertEquals("ACCESSORY_LIST", reply.getUiBlockType());
+        verify(chiTietGioHangRepository).save(any(ChiTietGioHang.class));
+    }
+
+    @Test
+    @DisplayName("Kiểm tra thanh toán đơn AH-ACC định tuyến về AccessoryExecutor và xác nhận PAID")
+    void checkAccessoryOrderPaymentRoutesCorrectlyAndConfirmsPaid() {
+        when(plainChatClient.prompt()).thenThrow(new RuntimeException("Offline test LLM fallback"));
+
+        DonHangPhuKien paidOrder = DonHangPhuKien.builder()
+                .maDonHang("AH-ACC-2026-1943")
+                .nguoiDung(customer)
+                .hoTenNguoiNhan("Trần Đức Nam")
+                .soDienThoaiNhan("0777777777")
+                .diaChiGiaoHang("123 Lê Lợi")
+                .phuongThucThanhToan(PhuongThucThanhToan.SEPAY)
+                .tongTien(BigDecimal.valueOf(950000))
+                .trangThai(TrangThaiDonHang.PAID)
+                .thoiGianThanhToan(LocalDateTime.now())
+                .build();
+        when(donHangPhuKienRepository.findByMaDonHang("AH-ACC-2026-1943")).thenReturn(Optional.of(paidOrder));
+
+        String checkPrompt = "Tôi đã chuyển khoản đơn AH-ACC-2026-1943";
+        AiRouteDecision decision = aiQueryRouter.fallbackHeuristicRouter(checkPrompt);
+        assertEquals(AiIntent.ACCESSORY_COMPATIBILITY, decision.intent());
+
+        AiChatRequest req = new AiChatRequest();
+        req.setPrompt(checkPrompt);
+
+        AiChatMessageDto reply = orchestratorService.processUserChat(req);
+        assertTrue(reply.getContent().contains("XÁC NHẬN THANH TOÁN ĐƠN PHỤ KIỆN THÀNH CÔNG"));
+        assertTrue(reply.getContent().contains("AH-ACC-2026-1943"));
+    }
+
+    @Test
+    @DisplayName("Hội thoại nhiều lượt: Turn 2 chỉ nhắn 'họ tên, SĐT, địa chỉ, thanh toán bằng chuyển khoản' vẫn tạo đơn đúng sản phẩm Turn 1")
+    void multiTurnAccessoryOrderFollowUpWithoutRepeatingProductCreatesSepayOrder() {
+        when(currentUserResolver.findAuthenticatedUserOrNull()).thenReturn(customer);
+
+        // Turn 1: Chọn đặt Bộ sạc di động khẩn cấp 3.5kW Portable Booster
+        AiChatRequest req1 = new AiChatRequest();
+        req1.setPrompt("Đặt hàng ngay Bộ sạc di động khẩn cấp 3.5kW Portable Booster");
+        AiChatMessageDto reply1 = orchestratorService.processUserChat(req1);
+
+        assertTrue(reply1.getContent().contains("THÔNG TIN ĐẶT HÀNG PHỤ KIỆN"));
+        assertNotNull(reply1.getRecommendedAccessory());
+        assertEquals(5L, reply1.getRecommendedAccessory().getAccessoryId());
+
+        // Turn 2: Khách nhắn họ tên + SĐT + "tôi ở ..." + "thanh toán bằng chuyển khoản" (không lặp lại tên sản phẩm)
+        AiChatRequest req2 = AiChatRequest.builder()
+                .prompt("trần đức nam, 0799014365, tôi ở quảng binhfm thanh toán bằng chuyển khoản")
+                .contextAccessoryId(reply1.getRecommendedAccessory().getAccessoryId())
+                .contextAccessoryName(reply1.getRecommendedAccessory().getName())
+                .awaitingAccessoryOrder(true)
+                .build();
+
+        AiRouteDecision decision2 = aiQueryRouter.routeUserPrompt(req2);
+        assertEquals(AiIntent.ACCESSORY_COMPATIBILITY, decision2.intent());
+
+        AiChatMessageDto reply2 = orchestratorService.processUserChat(req2);
+
+        assertTrue(reply2.getContent().contains("ĐẶT HÀNG PHỤ KIỆN THÀNH CÔNG"));
+        assertTrue(reply2.getContent().contains("Bộ sạc di động khẩn cấp 3.5kW Portable Booster"));
+        assertTrue(reply2.getContent().contains("![Mã VietQR Thanh Toán SePay](https://qr.sepay.vn/img?"));
+
+        ArgumentCaptor<DonHangPhuKien> orderCaptor = ArgumentCaptor.forClass(DonHangPhuKien.class);
+        verify(donHangPhuKienRepository).save(orderCaptor.capture());
+        DonHangPhuKien savedOrder = orderCaptor.getValue();
+        assertEquals("trần đức nam", savedOrder.getHoTenNguoiNhan());
+        assertEquals("0799014365", savedOrder.getSoDienThoaiNhan());
+        assertEquals("quảng binhfm", savedOrder.getDiaChiGiaoHang());
+        assertEquals(PhuongThucThanhToan.SEPAY, savedOrder.getPhuongThucThanhToan());
+        assertEquals(TrangThaiDonHang.PENDING_PAYMENT, savedOrder.getTrangThai());
+        assertEquals(0, BigDecimal.valueOf(5200000).compareTo(savedOrder.getTongTien()));
+
+        // Turn 3: Khách xác nhận "Tôi đã chuyển khoản" dựa theo ngữ cảnh mã đơn vừa tạo
+        DonHangPhuKien paidOrder = DonHangPhuKien.builder()
+                .maDonHang("AH-ACC-2026-9999")
+                .nguoiDung(customer)
+                .hoTenNguoiNhan("trần đức nam")
+                .soDienThoaiNhan("0799014365")
+                .diaChiGiaoHang("quảng binhfm")
+                .phuongThucThanhToan(PhuongThucThanhToan.SEPAY)
+                .tongTien(BigDecimal.valueOf(5200000))
+                .trangThai(TrangThaiDonHang.PAID)
+                .thoiGianThanhToan(LocalDateTime.now())
+                .build();
+        when(donHangPhuKienRepository.findByMaDonHang("AH-ACC-2026-9999")).thenReturn(Optional.of(paidOrder));
+
+        AiChatRequest req3 = AiChatRequest.builder()
+                .prompt("Tôi đã chuyển khoản")
+                .contextAccessoryOrderCode("AH-ACC-2026-9999")
+                .build();
+        AiChatMessageDto reply3 = orchestratorService.processUserChat(req3);
+        assertTrue(reply3.getContent().contains("XÁC NHẬN THANH TOÁN ĐƠN PHỤ KIỆN THÀNH CÔNG"));
+        assertTrue(reply3.getContent().contains("AH-ACC-2026-9999"));
     }
 }
 

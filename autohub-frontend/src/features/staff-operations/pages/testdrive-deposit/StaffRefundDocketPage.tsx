@@ -140,7 +140,7 @@ export const StaffRefundDocketPage: React.FC = () => {
       >
         <div>
           <h1 className={cn('text-xl md:text-2xl font-bold', isDarkMode ? 'text-white' : 'text-slate-900')}>
-            Thẩm Định & Đối Soát Hồ Sơ Hoàn Cọc Xe (UC40)
+            Thẩm Định & Đối Soát Hồ Sơ Hoàn Cọc Xe
           </h1>
           <p className={cn('text-sm mt-0.5', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
             Thẩm tra lý do rút cọc, kiểm tra chứng từ ngân hàng từ chối tín dụng trước khi trình duyệt.
