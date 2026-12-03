@@ -76,6 +76,27 @@ public class AiOrchestratorService {
         String prompt = request.getPrompt() != null ? request.getPrompt().trim() : "";
         long startMs = System.currentTimeMillis();
 
+        String pTrimLower = prompt.toLowerCase();
+        boolean isExplicitCancel = Boolean.TRUE.equals(request.getTransactionCancelled())
+                || (request.getPendingTransactionType() != null && !request.getPendingTransactionType().isBlank()
+                        && (pTrimLower.equals("hủy") || pTrimLower.equals("huy")
+                                || pTrimLower.equals("hủy giao dịch") || pTrimLower.equals("không")));
+        if (isExplicitCancel) {
+            String cancelMsg = "🚫 Giao dịch đã được hủy theo yêu cầu của quý khách. Hệ thống không tạo đơn hàng, lịch hẹn hay hiển thị mã QR thanh toán nào.";
+            saveConsultationLog(prompt, cancelMsg, (int) (System.currentTimeMillis() - startMs), request.getConsultationId());
+            return AiChatMessageDto.builder()
+                    .id("ai-msg-" + System.currentTimeMillis())
+                    .sender("AI")
+                    .senderTitle(AiConfig.formatSenderTitle(aiModel))
+                    .timestamp(LocalDateTime.now().format(TIME_FMT))
+                    .content(cancelMsg)
+                    .uiBlockType("NONE")
+                    .suggestedPrompts(List.of(
+                            "Xem danh sách xe điện AutoHub",
+                            "Xem toàn bộ phụ kiện ô tô đang có sẵn"))
+                    .build();
+        }
+
         // 0. TELEMETRY: Phân tích hành vi duyệt web trong phiên hiện tại để cá nhân hóa
         String telemetryContext = extractTelemetryContext(request);
 
@@ -124,10 +145,30 @@ public class AiOrchestratorService {
 
         // 3. EXECUTION: Thực thi nghiệp vụ trên SQL Server AutoHubDB & chuẩn bị
         // Generative UI block
-        AiExecutionResult result = executor.execute(finalDecision, request);
+        AiChatRequest executionRequest = (Boolean.TRUE.equals(request.getTransactionConfirmed())
+                && request.getPendingTransactionPrompt() != null
+                && !request.getPendingTransactionPrompt().isBlank())
+                        ? AiChatRequest.builder()
+                                .prompt(request.getPendingTransactionPrompt().trim())
+                                .consultationId(request.getConsultationId())
+                                .contextCarId(request.getContextCarId())
+                                .contextCarName(request.getContextCarName())
+                                .contextAccessoryId(request.getContextAccessoryId())
+                                .contextAccessoryName(request.getContextAccessoryName())
+                                .awaitingAccessoryOrder(request.getAwaitingAccessoryOrder())
+                                .contextAccessoryOrderCode(request.getContextAccessoryOrderCode())
+                                .transactionConfirmed(true)
+                                .transactionCancelled(request.getTransactionCancelled())
+                                .pendingTransactionType(request.getPendingTransactionType())
+                                .pendingTransactionPrompt(request.getPendingTransactionPrompt())
+                                .sessionId(request.getSessionId())
+                                .build()
+                        : request;
+        AiExecutionResult result = executor.execute(finalDecision, executionRequest);
         // 4. LLM SYNTHESIS: Sử dụng Gemini để tổng hợp câu trả lời
         String finalAnswer = null;
         if (finalDecision.intent() == AiIntent.BOOK_TEST_DRIVE
+                || result.getPendingTransaction() != null
                 || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("Mã phiếu cọc"))
                 || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("![Mã VietQR"))
                 || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("ĐĂNG KÝ LỊCH HẸN LÁI THỬ THÀNH CÔNG"))
@@ -135,6 +176,7 @@ public class AiOrchestratorService {
                 || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("ĐẶT HÀNG PHỤ KIỆN THÀNH CÔNG"))
                 || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("ĐÃ THÊM PHỤ KIỆN VÀO GIỎ HÀNG"))
                 || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("XÁC NHẬN THANH TOÁN ĐƠN PHỤ KIỆN"))
+                || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("XÁC NHẬN GIAO DỊCH MUA XE THÀNH CÔNG"))
                 || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("THÔNG TIN ĐẶT HÀNG PHỤ KIỆN"))
                 || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("CHỌN PHỤ KIỆN ĐỂ ĐẶT HÀNG"))
                 || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("Mã đơn hàng:"))) {
@@ -178,6 +220,7 @@ public class AiOrchestratorService {
                 .uiBlockType(result.getUiBlockType())
                 .recommendedVehicle(result.getRecommendedVehicle())
                 .recommendedAccessory(result.getRecommendedAccessory())
+                .pendingTransaction(result.getPendingTransaction())
                 .rolloutFeeData(result.getRolloutFeeData())
                 .inventoryData(result.getInventoryData())
                 .suggestedPrompts(result.getSuggestedPrompts() != null ? result.getSuggestedPrompts()

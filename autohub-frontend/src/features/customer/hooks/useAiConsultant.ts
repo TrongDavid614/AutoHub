@@ -1,14 +1,36 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useCartStore } from '@/store/useCartStore';
-import type { AiChatMessage } from '@/types/ai.types';
+import type { AiChatMessage, PendingTransaction } from '@/types/ai.types';
 import { aiConsultantService } from '../services/ai-consultant.service';
+
+export interface AiConfirmTransactionOptions {
+  transactionConfirmed?: boolean;
+  transactionCancelled?: boolean;
+  pendingTransactionType?: string;
+  pendingTransactionPrompt?: string;
+}
 
 export interface UseAiConsultantResult {
   messages: AiChatMessage[];
   isLoading: boolean;
   isSending: boolean;
   error: string | null;
-  sendMessage: (promptText: string, contextCarId?: number, contextCarName?: string) => Promise<void>;
+  sendMessage: (
+    promptText: string,
+    contextCarId?: number,
+    contextCarName?: string,
+    confirmOptions?: AiConfirmTransactionOptions
+  ) => Promise<void>;
+  confirmPendingTransaction: (
+    pending: PendingTransaction,
+    contextCarId?: number,
+    contextCarName?: string
+  ) => void;
+  cancelPendingTransaction: (
+    pending: PendingTransaction,
+    contextCarId?: number,
+    contextCarName?: string
+  ) => void;
   refetch: () => Promise<void>;
 }
 
@@ -33,7 +55,12 @@ export const useAiConsultant = (): UseAiConsultantResult => {
   }, []);
 
   const sendMessage = useCallback(
-    async (promptText: string, contextCarId?: number, contextCarName?: string) => {
+    async (
+      promptText: string,
+      contextCarId?: number,
+      contextCarName?: string,
+      confirmOptions?: AiConfirmTransactionOptions
+    ) => {
       if (!promptText.trim()) return;
 
       // Tự động tìm xe trong ngữ cảnh gần nhất nếu không truyền thủ công
@@ -49,6 +76,22 @@ export const useAiConsultant = (): UseAiConsultantResult => {
       }
 
       const latestAiMsg = [...messages].reverse().find((m) => m.sender === 'AI');
+      let resolvedTxConfirm = confirmOptions;
+      if (!resolvedTxConfirm && latestAiMsg?.pendingTransaction) {
+        const lower = promptText.trim().toLowerCase();
+        if (lower === 'xác nhận' || lower === 'xac nhan') {
+          resolvedTxConfirm = {
+            transactionConfirmed: true,
+            pendingTransactionType: latestAiMsg.pendingTransaction.transactionType,
+            pendingTransactionPrompt: latestAiMsg.pendingTransaction.actionPrompt,
+          };
+        } else if (lower === 'hủy' || lower === 'huy' || lower === 'hủy giao dịch') {
+          resolvedTxConfirm = {
+            transactionCancelled: true,
+            pendingTransactionType: latestAiMsg.pendingTransaction.transactionType,
+          };
+        }
+      }
       const awaitingAccessoryOrder = Boolean(
         latestAiMsg?.content &&
           (latestAiMsg.content.includes('THÔNG TIN ĐẶT HÀNG PHỤ KIỆN') ||
@@ -112,6 +155,10 @@ export const useAiConsultant = (): UseAiConsultantResult => {
             contextAccessoryName: resolvedAccessoryName,
             awaitingAccessoryOrder,
             contextAccessoryOrderCode,
+            transactionConfirmed: resolvedTxConfirm?.transactionConfirmed,
+            transactionCancelled: resolvedTxConfirm?.transactionCancelled,
+            pendingTransactionType: resolvedTxConfirm?.pendingTransactionType,
+            pendingTransactionPrompt: resolvedTxConfirm?.pendingTransactionPrompt,
           }
         );
         setMessages((prev) => [...prev, aiReply]);
@@ -135,6 +182,27 @@ export const useAiConsultant = (): UseAiConsultantResult => {
       }
     },
     [messages]
+  );
+
+  const confirmPendingTransaction = useCallback(
+    (pending: PendingTransaction, contextCarId?: number, contextCarName?: string) => {
+      void sendMessage('Xác nhận', contextCarId, contextCarName, {
+        transactionConfirmed: true,
+        pendingTransactionType: pending.transactionType,
+        pendingTransactionPrompt: pending.actionPrompt,
+      });
+    },
+    [sendMessage]
+  );
+
+  const cancelPendingTransaction = useCallback(
+    (pending: PendingTransaction, contextCarId?: number, contextCarName?: string) => {
+      void sendMessage('Hủy', contextCarId, contextCarName, {
+        transactionCancelled: true,
+        pendingTransactionType: pending.transactionType,
+      });
+    },
+    [sendMessage]
   );
 
   useEffect(() => {
@@ -167,6 +235,8 @@ export const useAiConsultant = (): UseAiConsultantResult => {
     isSending,
     error,
     sendMessage,
+    confirmPendingTransaction,
+    cancelPendingTransaction,
     refetch: fetchHistory,
   };
 };

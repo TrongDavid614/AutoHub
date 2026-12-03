@@ -76,6 +76,14 @@ export interface InventoryStockDetail {
   trangThaiGiao: string;
 }
 
+export interface PendingTransaction {
+  transactionType: string;
+  title?: string;
+  question: string;
+  summary?: string;
+  actionPrompt?: string;
+}
+
 export interface AiChatMessage {
   id: string;
   sender: AiMessageSender;
@@ -90,6 +98,7 @@ export interface AiChatMessage {
   rationale?: string;
   recommendedVehicle?: AiRecommendedVehicle;
   recommendedAccessory?: AiRecommendedAccessory;
+  pendingTransaction?: PendingTransaction;
   suggestedPrompts?: string[];
 }
 
@@ -102,5 +111,9 @@ export interface AiChatPayload {
   contextAccessoryName?: string;
   awaitingAccessoryOrder?: boolean;
   contextAccessoryOrderCode?: string;
+  transactionConfirmed?: boolean;
+  transactionCancelled?: boolean;
+  pendingTransactionType?: string;
+  pendingTransactionPrompt?: string;
   sessionId?: string;
 }

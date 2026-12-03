@@ -1,5 +1,7 @@
 package com.autohub.core.ai.executor;
 
+import com.autohub.core.ai.dto.AiChatMessageDto;
+import com.autohub.core.ai.dto.AiChatRequest;
 import com.autohub.core.ai.dto.AiExecutionResult;
 import com.autohub.core.ai.dto.AiRouteDecision;
 import com.autohub.core.ai.dto.AiRouteDecision.AiIntent;
@@ -32,8 +34,15 @@ public class TestDriveBookingExecutor implements AiIntentExecutor {
 
     @Override
     public AiExecutionResult execute(AiRouteDecision decision, String originalPrompt) {
-        log.info("[TestDriveBookingExecutor] Tiếp nhận yêu cầu đăng ký lái thử: '{}'", originalPrompt);
-        String pLower = originalPrompt != null ? originalPrompt.toLowerCase() : "";
+        return execute(decision, AiChatRequest.builder().prompt(originalPrompt).build());
+    }
+
+    @Override
+    public AiExecutionResult execute(AiRouteDecision decision, AiChatRequest request) {
+        String originalPrompt = request != null && request.getPrompt() != null ? request.getPrompt() : "";
+        boolean isConfirmed = request != null && Boolean.TRUE.equals(request.getTransactionConfirmed());
+        log.info("[TestDriveBookingExecutor] Tiếp nhận yêu cầu đăng ký lái thử: '{}' (confirmed={})", originalPrompt, isConfirmed);
+        String pLower = originalPrompt.toLowerCase();
         NumberFormat nf = NumberFormat.getInstance(VI_LOCALE);
 
         // 1. Trích xuất tên xe và số điện thoại (nếu có)
@@ -48,12 +57,34 @@ public class TestDriveBookingExecutor implements AiIntentExecutor {
         // DB
         // =========================================================================
         if (phone != null && !phone.isBlank()) {
-            log.info("[TestDriveBookingExecutor] Đủ thông tin SĐT={}, tiến hành đặt lịch lái thử", phone);
             String hoTen = extractCustomerName(originalPrompt, phone);
             String showroom = extractShowroom(pLower);
             String thoiGian = originalPrompt;
             String tenXeDat = (targetCar != null && !targetCar.isBlank()) ? targetCar : "AutoHub GT-e Grand Touring";
 
+            if (!isConfirmed) {
+                log.info("[TestDriveBookingExecutor] Yêu cầu xác nhận giao dịch đặt lịch lái thử cho SĐT={}", phone);
+                String confirmMsg = "🔐 **XÁC NHẬN ĐẶT LỊCH HẸN LÁI THỬ XE**\n\n"
+                        + "• Mẫu xe: **" + tenXeDat + "**\n"
+                        + "• Khách hàng: **" + (hoTen != null ? hoTen : "Quý khách") + "** — **" + phone + "**\n"
+                        + "• Địa điểm: **" + (showroom != null ? showroom : "Showroom AutoHub gần nhất") + "**\n\n"
+                        + "**Bạn có chắc chắn muốn xác nhận giao dịch này không?**";
+                return AiExecutionResult.builder()
+                        .aiAnswerText(confirmMsg)
+                        .retrievedContext(confirmMsg)
+                        .uiBlockType("NONE")
+                        .pendingTransaction(AiChatMessageDto.PendingTransactionDto.builder()
+                                .transactionType("TEST_DRIVE")
+                                .title("Xác nhận đặt lịch hẹn lái thử")
+                                .question("Bạn có chắc chắn muốn xác nhận giao dịch này không?")
+                                .summary(tenXeDat + " • " + (hoTen != null ? hoTen : "Quý khách") + " • " + phone)
+                                .actionPrompt(originalPrompt)
+                                .build())
+                        .suggestedPrompts(List.of("Xác nhận", "Hủy"))
+                        .build();
+            }
+
+            log.info("[TestDriveBookingExecutor] Khách hàng đã xác nhận, đặt lịch lái thử SĐT={}", phone);
             BookTestDriveTool.BookingResult result = bookTestDriveTool.bookTestDrive(
                     hoTen, phone, tenXeDat, showroom, thoiGian, "Đăng ký trực tiếp qua Trợ lý AI AutoHub");
 
