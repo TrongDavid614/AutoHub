@@ -98,5 +98,9 @@ export interface AiChatPayload {
   consultationId?: number;
   contextCarId?: number;
   contextCarName?: string;
+  contextAccessoryId?: number;
+  contextAccessoryName?: string;
+  awaitingAccessoryOrder?: boolean;
+  contextAccessoryOrderCode?: string;
   sessionId?: string;
 }

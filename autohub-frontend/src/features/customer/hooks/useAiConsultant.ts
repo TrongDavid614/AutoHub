@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useCartStore } from '@/store/useCartStore';
 import type { AiChatMessage } from '@/types/ai.types';
 import { aiConsultantService } from '../services/ai-consultant.service';
 
@@ -47,6 +48,43 @@ export const useAiConsultant = (): UseAiConsultantResult => {
         }
       }
 
+      const latestAiMsg = [...messages].reverse().find((m) => m.sender === 'AI');
+      const awaitingAccessoryOrder = Boolean(
+        latestAiMsg?.content &&
+          (latestAiMsg.content.includes('THÔNG TIN ĐẶT HÀNG PHỤ KIỆN') ||
+            latestAiMsg.content.includes('CHỌN PHỤ KIỆN ĐỂ ĐẶT HÀNG'))
+      );
+
+      let resolvedAccessoryId: number | undefined;
+      let resolvedAccessoryName: string | undefined;
+      if (latestAiMsg?.recommendedAccessory) {
+        resolvedAccessoryId = latestAiMsg.recommendedAccessory.accessoryId;
+        resolvedAccessoryName = latestAiMsg.recommendedAccessory.name;
+      } else {
+        const latestAccessoryMsg = [...messages]
+          .reverse()
+          .find(
+            (m) =>
+              m.uiBlockType === 'ACCESSORY_LIST' ||
+              (Boolean(m.recommendedAccessory) && !m.recommendedVehicle)
+          );
+        if (latestAccessoryMsg?.recommendedAccessory && awaitingAccessoryOrder) {
+          resolvedAccessoryId = latestAccessoryMsg.recommendedAccessory.accessoryId;
+          resolvedAccessoryName = latestAccessoryMsg.recommendedAccessory.name;
+        }
+      }
+
+      let contextAccessoryOrderCode: string | undefined;
+      if (
+        latestAiMsg?.content &&
+        !latestAiMsg.content.includes('XÁC NHẬN THANH TOÁN ĐƠN PHỤ KIỆN THÀNH CÔNG')
+      ) {
+        const orderCodeMatch = latestAiMsg.content.match(/#?(AH-ACC-\d{4}-\d+)/i);
+        if (orderCodeMatch) {
+          contextAccessoryOrderCode = orderCodeMatch[1].toUpperCase();
+        }
+      }
+
       const userTime = new Intl.DateTimeFormat('vi-VN', {
         hour: '2-digit',
         minute: '2-digit',
@@ -68,9 +106,18 @@ export const useAiConsultant = (): UseAiConsultantResult => {
         const aiReply = await aiConsultantService.sendMessage(
           promptText,
           resolvedCarId,
-          resolvedCarName
+          resolvedCarName,
+          {
+            contextAccessoryId: resolvedAccessoryId,
+            contextAccessoryName: resolvedAccessoryName,
+            awaitingAccessoryOrder,
+            contextAccessoryOrderCode,
+          }
         );
         setMessages((prev) => [...prev, aiReply]);
+        if (aiReply.content?.includes('ĐÃ THÊM PHỤ KIỆN VÀO GIỎ HÀNG')) {
+          void useCartStore.getState().fetchCartFromServer();
+        }
       } catch (err: unknown) {
         const errorMsg = err instanceof Error ? err.message : 'Lỗi khi gửi yêu cầu đến AI';
         setMessages((prev) => [

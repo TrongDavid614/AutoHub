@@ -34,7 +34,13 @@ export const aiConsultantService = {
   sendMessage: async (
     userPrompt: string,
     contextCarId?: number,
-    contextCarName?: string
+    contextCarName?: string,
+    accessoryContext?: {
+      contextAccessoryId?: number;
+      contextAccessoryName?: string;
+      awaitingAccessoryOrder?: boolean;
+      contextAccessoryOrderCode?: string;
+    }
   ): Promise<AiChatMessage> => {
     if (USE_MOCK) {
       await delay(800);
@@ -61,12 +67,17 @@ export const aiConsultantService = {
       prompt: userPrompt,
       contextCarId,
       contextCarName,
+      contextAccessoryId: accessoryContext?.contextAccessoryId,
+      contextAccessoryName: accessoryContext?.contextAccessoryName,
+      awaitingAccessoryOrder: accessoryContext?.awaitingAccessoryOrder,
+      contextAccessoryOrderCode: accessoryContext?.contextAccessoryOrderCode,
       sessionId: getSessionId(),
     };
 
     const response = await axiosClient.post<unknown, ApiResponse<AiChatMessage>>(
       API_CONFIG.ENDPOINTS.AI_CONSULTANT.CHAT,
-      payload
+      payload,
+      { timeout: 60000 }
     );
     return response.data;
   },
