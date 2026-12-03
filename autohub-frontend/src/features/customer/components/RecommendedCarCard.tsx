@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Zap,
@@ -11,19 +11,25 @@ import {
   Gauge,
 } from 'lucide-react';
 import { formatCurrencyVND } from '@/lib/utils';
+import { Button } from '@/components';
 import type { AiRecommendedVehicle } from '@/types/ai.types';
 export interface RecommendedCarCardProps {
   vehicle: AiRecommendedVehicle;
   onSelectPrompt?: (prompt: string, contextCarId?: number, contextCarName?: string) => void;
+  initialPurchaseConfirmed?: boolean;
   isSending?: boolean;
 }
 
 export const RecommendedCarCard: React.FC<RecommendedCarCardProps> = ({
   vehicle,
   onSelectPrompt,
+  initialPurchaseConfirmed = false,
   isSending = false
 }) => {
   const navigate = useNavigate();
+  const [hasConfirmedPurchase, setHasConfirmedPurchase] = useState(false);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const isPurchaseConfirmed = initialPurchaseConfirmed || hasConfirmedPurchase;
 
   return (
     <div className="w-full rounded-xl bg-[var(--surface)] border border-[var(--line)] overflow-hidden">
@@ -136,33 +142,77 @@ export const RecommendedCarCard: React.FC<RecommendedCarCardProps> = ({
             <ArrowRight className="w-4 h-4" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => navigate(`/deposit/${vehicle.variantId}`)}
-            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--text)] border border-[var(--line)] font-medium text-sm transition-colors cursor-pointer"
-          >
-            <BookmarkCheck className="w-4 h-4 text-[var(--accent)]" />
-            <span className="tabular-nums">
-              Đặt cọc giữ xe 72h ({formatCurrencyVND(vehicle.depositAmount)})
-            </span>
-          </button>
+          {!isPurchaseConfirmed ? (
+            <button
+              type="button"
+              onClick={() => setIsConfirmOpen(true)}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--text)] border border-[var(--line)] font-medium text-sm transition-colors cursor-pointer"
+            >
+              <BookmarkCheck className="w-4 h-4 text-[var(--accent)]" />
+              <span className="tabular-nums">
+                Mua xe / Đặt cọc giữ xe 72h ({formatCurrencyVND(vehicle.depositAmount)})
+              </span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => navigate(`/deposit/${vehicle.variantId}`)}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--text)] border border-[var(--line)] font-medium text-sm transition-colors cursor-pointer"
+              >
+                <BookmarkCheck className="w-4 h-4 text-[var(--accent)]" />
+                <span className="tabular-nums">
+                  Đặt cọc giữ xe 72h ({formatCurrencyVND(vehicle.depositAmount)})
+                </span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (onSelectPrompt) {
-                onSelectPrompt('Tôi muốn đăng ký lái thử xe', vehicle.variantId, vehicle.name);
-              } else {
-                navigate('/test-drive');
-              }
-            }}
-            disabled={isSending}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--accent)] border border-[var(--line)] text-sm font-medium transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <Zap className="w-4 h-4" />
-            <span>Đăng ký lái thử</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onSelectPrompt) {
+                    onSelectPrompt('Tôi muốn đăng ký lái thử xe', vehicle.variantId, vehicle.name);
+                  } else {
+                    navigate(`/test-drive?carId=${vehicle.variantId}`);
+                  }
+                }}
+                disabled={isSending}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--accent)] border border-[var(--line)] text-sm font-medium transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Zap className="w-4 h-4" />
+                <span>Đặt lịch hẹn lái xe</span>
+              </button>
+            </>
+          )}
         </div>
+
+        {isConfirmOpen && !isPurchaseConfirmed && (
+          <div className="p-3.5 rounded-lg bg-[var(--surface-subtle)] border border-[var(--accent)]/30 space-y-2.5">
+            <p className="text-xs font-semibold text-[var(--text)]">
+              Bạn có chắc chắn muốn xác nhận giao dịch này không?
+            </p>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setHasConfirmedPurchase(true);
+                  setIsConfirmOpen(false);
+                }}
+              >
+                Xác nhận
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setIsConfirmOpen(false)}
+              >
+                Hủy
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

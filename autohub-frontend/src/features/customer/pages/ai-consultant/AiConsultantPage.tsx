@@ -5,9 +5,19 @@ import { AiHeader } from '@/features/customer/components/AiHeader';
 import { AiMessageItem } from '@/features/customer/components/AiMessageItem';
 import { AiChatInput } from '@/features/customer/components/AiChatInput';
 import { usePageTracking } from '@/hooks/usePageTracking';
+import type { PendingTransaction } from '@/types/ai.types';
 
 export const AiConsultantPage: React.FC = () => {
-  const { messages, isLoading, isSending, error, sendMessage, refetch } = useAiConsultant();
+  const {
+    messages,
+    isLoading,
+    isSending,
+    error,
+    sendMessage,
+    confirmPendingTransaction,
+    cancelPendingTransaction,
+    refetch,
+  } = useAiConsultant();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const isInitialMount = useRef(true);
 
@@ -25,6 +35,34 @@ export const AiConsultantPage: React.FC = () => {
       carName,
     });
     void sendMessage(text, carId, carName);
+  };
+
+  const handleConfirmPendingTransaction = (
+    pending: PendingTransaction,
+    carId?: number,
+    carName?: string
+  ) => {
+    trackAction('AI_CONSULTANT_QUERY', {
+      action: 'AI_TRANSACTION_CONFIRMED',
+      transactionType: pending.transactionType,
+      carId,
+      carName,
+    });
+    confirmPendingTransaction(pending, carId, carName);
+  };
+
+  const handleCancelPendingTransaction = (
+    pending: PendingTransaction,
+    carId?: number,
+    carName?: string
+  ) => {
+    trackAction('AI_CONSULTANT_QUERY', {
+      action: 'AI_TRANSACTION_CANCELLED',
+      transactionType: pending.transactionType,
+      carId,
+      carName,
+    });
+    cancelPendingTransaction(pending, carId, carName);
   };
 
   // Chỉ cuộn xuống khi người dùng gửi tin nhắn hoặc nhận phản hồi mới (tránh nhảy trang khi vừa vào)
@@ -81,11 +119,14 @@ export const AiConsultantPage: React.FC = () => {
         {/* 4. CONVERSATION FLOW */}
         {!isLoading && !error && messages.length > 0 && (
           <div className="space-y-5 flex-1 pb-4">
-            {messages.map((msg) => (
+            {messages.map((msg, idx) => (
               <AiMessageItem
                 key={msg.id}
                 message={msg}
                 onSelectPrompt={(prompt, carId, carName) => void handleSendMessage(prompt, carId, carName)}
+                onConfirmPendingTransaction={handleConfirmPendingTransaction}
+                onCancelPendingTransaction={handleCancelPendingTransaction}
+                isLatestPending={idx === messages.length - 1}
                 isSending={isSending}
               />
             ))}

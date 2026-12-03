@@ -1,7 +1,8 @@
 import React from 'react';
-import { Bot, Database, User } from 'lucide-react';
-import type { AiChatMessage } from '@/types/ai.types';
+import { Bot, Database, ShieldCheck, User } from 'lucide-react';
+import type { AiChatMessage, PendingTransaction } from '@/types/ai.types';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components';
 import { RecommendedCarCard } from './RecommendedCarCard';
 import { RecommendedAccessoryCard } from './RecommendedAccessoryCard';
 import { RolloutFeeCard } from './RolloutFeeCard';
@@ -12,6 +13,17 @@ import { AiPromptChips } from './AiPromptChips';
 export interface AiMessageItemProps {
   message: AiChatMessage;
   onSelectPrompt: (prompt: string, contextCarId?: number, contextCarName?: string) => void;
+  onConfirmPendingTransaction?: (
+    pending: PendingTransaction,
+    contextCarId?: number,
+    contextCarName?: string
+  ) => void;
+  onCancelPendingTransaction?: (
+    pending: PendingTransaction,
+    contextCarId?: number,
+    contextCarName?: string
+  ) => void;
+  isLatestPending?: boolean;
   isSending?: boolean;
 }
 
@@ -172,6 +184,9 @@ const renderFormattedMessageContent = (content: string) => {
 export const AiMessageItem: React.FC<AiMessageItemProps> = ({
   message,
   onSelectPrompt,
+  onConfirmPendingTransaction,
+  onCancelPendingTransaction,
+  isLatestPending = true,
   isSending = false,
 }) => {
   const isUser = message.sender === 'USER';
@@ -263,8 +278,88 @@ export const AiMessageItem: React.FC<AiMessageItemProps> = ({
         {/* Block: CAR_CARD */}
         {(message.uiBlockType === 'CAR_CARD' || (!message.uiBlockType && message.recommendedVehicle)) &&
           message.recommendedVehicle && (
-            <RecommendedCarCard vehicle={message.recommendedVehicle} />
+            <RecommendedCarCard
+              vehicle={message.recommendedVehicle}
+              onSelectPrompt={onSelectPrompt}
+              initialPurchaseConfirmed={Boolean(
+                message.content?.includes('XÁC NHẬN GIAO DỊCH MUA XE THÀNH CÔNG')
+              )}
+              isSending={isSending}
+            />
           )}
+
+        {/* Block: PENDING_TRANSACTION Confirmation Gate */}
+        {message.pendingTransaction && (
+          <div className="p-4 rounded-xl bg-[var(--surface)] border-2 border-[var(--accent)]/30 shadow-sm space-y-3">
+            <div className="flex items-start gap-2.5">
+              <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--accent)]/10 text-[var(--accent)] flex-shrink-0">
+                <ShieldCheck className="w-4 h-4" />
+              </span>
+              <div className="space-y-1 flex-1">
+                <p className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                  {message.pendingTransaction.title || 'Xác nhận thực hiện giao dịch'}
+                </p>
+                <p className="text-sm font-semibold text-[var(--text)]">
+                  {message.pendingTransaction.question ||
+                    'Bạn có chắc chắn muốn xác nhận giao dịch này không?'}
+                </p>
+                {message.pendingTransaction.summary && (
+                  <p className="text-xs text-[var(--text-muted)]">
+                    {message.pendingTransaction.summary}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5 pt-1">
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={isSending || !isLatestPending}
+                onClick={() => {
+                  if (onConfirmPendingTransaction) {
+                    onConfirmPendingTransaction(
+                      message.pendingTransaction!,
+                      message.recommendedVehicle?.variantId,
+                      message.recommendedVehicle?.name
+                    );
+                  } else {
+                    onSelectPrompt(
+                      'Xác nhận',
+                      message.recommendedVehicle?.variantId,
+                      message.recommendedVehicle?.name
+                    );
+                  }
+                }}
+              >
+                Xác nhận
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isSending || !isLatestPending}
+                onClick={() => {
+                  if (onCancelPendingTransaction) {
+                    onCancelPendingTransaction(
+                      message.pendingTransaction!,
+                      message.recommendedVehicle?.variantId,
+                      message.recommendedVehicle?.name
+                    );
+                  } else {
+                    onSelectPrompt(
+                      'Hủy',
+                      message.recommendedVehicle?.variantId,
+                      message.recommendedVehicle?.name
+                    );
+                  }
+                }}
+              >
+                Hủy
+              </Button>
+            </div>
+          </div>
+        )}
 
         {/* Block: ROLLOUT_TABLE */}
         {message.uiBlockType === 'ROLLOUT_TABLE' && message.rolloutFeeData && (
