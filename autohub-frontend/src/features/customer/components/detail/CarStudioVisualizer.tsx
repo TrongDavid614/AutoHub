@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Rotate3d,
   Layers,
@@ -11,6 +11,28 @@ import {
 } from 'lucide-react';
 import { trackUserEvent } from '@/lib/tracker';
 import type { MockCar } from '@/types/car.types';
+
+declare module 'react' {
+  namespace JSX {
+    interface IntrinsicElements {
+      'model-viewer': React.DetailedHTMLProps<
+        React.HTMLAttributes<HTMLElement> & {
+          src?: string;
+          alt?: string;
+          'camera-controls'?: boolean;
+          'auto-rotate'?: boolean;
+          'auto-rotate-delay'?: string;
+          'shadow-intensity'?: string;
+          'interaction-prompt'?: string;
+          poster?: string;
+        },
+        HTMLElement
+      >;
+    }
+  }
+}
+
+const DEFAULT_3D_MODEL_URL = '/models/army_car.glb';
 
 interface CarStudioVisualizerProps {
   carName: string;
@@ -75,6 +97,22 @@ export const CarStudioVisualizer: React.FC<CarStudioVisualizerProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<string>('exterior');
   const [activePerspective, setActivePerspective] = useState<number>(0);
+  const hasTracked360Ref = useRef<boolean>(false);
+
+  const track360Interaction = (source: string) => {
+    if (hasTracked360Ref.current) return;
+    hasTracked360Ref.current = true;
+    trackUserEvent({
+      loaiHanhVi: 'INTERACT_360',
+      loaiThucThe: 'CAR',
+      maThucThe: car?.id ? Number(car.id) || undefined : undefined,
+      duLieuBoSung: {
+        source,
+        carName,
+        activeTrim,
+      },
+    });
+  };
 
   const dynamicPerspectives = (carImages && carImages.length > 0)
     ? carImages.map((img, idx) => {
@@ -108,11 +146,34 @@ export const CarStudioVisualizer: React.FC<CarStudioVisualizerProps> = ({
       {/* 1. Main Stage Photo + View Angle Tabs */}
       <div className="rounded-lg bg-[var(--surface)] border border-[var(--line)] overflow-hidden">
         <div className="relative aspect-[16/10] w-full bg-[var(--surface-subtle)] overflow-hidden">
-          <img
-            src={currentMainImage}
-            alt={`${carName} - ${activeTrim}`}
-            className="w-full h-full object-cover object-center"
-          />
+          {activeTab === 'exterior' ? (
+            <div
+              className="w-full h-full"
+              onPointerDown={() => track360Interaction('drag_3d_model')}
+              onTouchStart={() => track360Interaction('touch_3d_model')}
+            >
+              <model-viewer
+                src={DEFAULT_3D_MODEL_URL}
+                poster={currentMainImage}
+                alt={`${carName} - ${activeTrim} (360°)`}
+                camera-controls
+                auto-rotate
+                auto-rotate-delay="1000"
+                shadow-intensity="1"
+                interaction-prompt="auto"
+                className="w-full h-full block bg-[var(--surface-subtle)]"
+              />
+              <div className="pointer-events-none absolute bottom-3 right-3 px-2.5 py-1 rounded-md bg-[var(--surface)]/90 border border-[var(--line)] text-[11px] font-medium text-[var(--text-secondary)]">
+                Kéo chuột để xoay 360° • Cuộn để thu phóng
+              </div>
+            </div>
+          ) : (
+            <img
+              src={currentMainImage}
+              alt={`${carName} - ${activeTrim}`}
+              className="w-full h-full object-cover object-center"
+            />
+          )}
 
           {/* Top View Angle Tabs */}
           <div className="absolute top-3 left-3 flex items-center gap-1 p-1 rounded-lg bg-[var(--surface)]/95 border border-[var(--line)] shadow-xs flex-wrap">
@@ -125,6 +186,11 @@ export const CarStudioVisualizer: React.FC<CarStudioVisualizerProps> = ({
                   type="button"
                   onClick={() => {
                     setActiveTab(tab.id);
+                    if (tab.id === 'interior' && dynamicPerspectives.length > 2) {
+                      setActivePerspective(2);
+                    } else if (tab.id === 'detail' && dynamicPerspectives.length > 3) {
+                      setActivePerspective(3);
+                    }
                     trackUserEvent({
                       loaiHanhVi: 'INTERACT_360',
                       loaiThucThe: 'CAR',
@@ -193,6 +259,7 @@ export const CarStudioVisualizer: React.FC<CarStudioVisualizerProps> = ({
               key={item.id}
               type="button"
               onClick={() => {
+                setActiveTab('detail');
                 setActivePerspective(index);
                 trackUserEvent({
                   loaiHanhVi: 'GALLERY_SLIDE',
