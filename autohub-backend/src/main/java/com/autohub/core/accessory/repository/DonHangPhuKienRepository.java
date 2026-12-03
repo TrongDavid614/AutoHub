@@ -15,6 +15,7 @@ public interface DonHangPhuKienRepository extends JpaRepository<DonHangPhuKien, 
     List<DonHangPhuKien> findByNguoiDungId(Long nguoiDungId);
     List<DonHangPhuKien> findByNguoiDungIdOrderByNgayDatDesc(Long nguoiDungId);
     List<DonHangPhuKien> findAllByOrderByNgayDatDesc();
+    List<DonHangPhuKien> findAllByOrderByNgayDatDescIdDesc();
     List<DonHangPhuKien> findByTrangThai(TrangThaiDonHang trangThai);
     List<DonHangPhuKien> findByTrangThaiAndHanThanhToanBefore(TrangThaiDonHang trangThai, LocalDateTime time);
     List<DonHangPhuKien> findByTrangThaiInAndHanThanhToanBefore(List<TrangThaiDonHang> trangThais, LocalDateTime time);

@@ -19,6 +19,7 @@ public class StaffFulfillmentOrderDto {
     private String shippingAddress;
     private String paymentMethod;
     private String orderDate;
+    private String createdAt;
     private Double totalAmount;
     private String status;
     private List<OrderItemDto> items;

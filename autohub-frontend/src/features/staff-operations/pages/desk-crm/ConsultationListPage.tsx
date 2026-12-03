@@ -10,9 +10,10 @@ import {
   Info,
 } from 'lucide-react';
 import { useAdminTheme } from '@/context/AdminThemeContext';
+import { useNotificationDeepLink } from '@/hooks/useNotificationDeepLink';
 import { staffService } from '@/features/staff-operations/services/staff.service';
 import type { ConsultationLead } from '@/types/staff.types';
-import { cn } from '@/lib/utils';
+import { cn, compareNewestDesc } from '@/lib/utils';
 
 export const ConsultationListPage: React.FC = () => {
   const { isDarkMode } = useAdminTheme();
@@ -25,6 +26,15 @@ export const ConsultationListPage: React.FC = () => {
   const [leads, setLeads] = useState<ConsultationLead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const highlightedId = useNotificationDeepLink(leads, {
+    onBeforeHighlight: (lead) => {
+      setActiveTab(lead.status);
+    },
+    onOpen: (lead) => {
+      setSelectedLead(lead);
+    },
+  });
 
   const fetchLeads = useCallback(async () => {
     setIsLoading(true);
@@ -66,14 +76,16 @@ export const ConsultationListPage: React.FC = () => {
     };
   }, []);
 
-  const filteredLeads = (leads ?? []).filter((lead) => {
-    const matchTab = lead.status === activeTab;
-    const matchSearch =
-      lead.customerName.toLowerCase().includes(search.toLowerCase()) ||
-      lead.phone.includes(search) ||
-      lead.interestedCar.toLowerCase().includes(search.toLowerCase());
-    return matchTab && matchSearch;
-  });
+  const filteredLeads = (leads ?? [])
+    .filter((lead) => {
+      const matchTab = lead.status === activeTab;
+      const matchSearch =
+        lead.customerName.toLowerCase().includes(search.toLowerCase()) ||
+        lead.phone.includes(search) ||
+        lead.interestedCar.toLowerCase().includes(search.toLowerCase());
+      return matchTab && matchSearch;
+    })
+    .sort((a, b) => compareNewestDesc(a, b, (lead) => [lead.createdAt, lead.receivedAt]));
 
   const handleUpdateStatus = async (leadId: string, newStatus: 'PENDING' | 'CONTACTED' | 'CLOSED') => {
     try {
@@ -232,11 +244,13 @@ export const ConsultationListPage: React.FC = () => {
           {filteredLeads.map((lead) => (
             <div
               key={lead.id}
+              id={`notif-target-${lead.id}`}
               className={cn(
                 'p-5 rounded-xl border space-y-3 transition-all hover:shadow-md cursor-pointer flex flex-col justify-between',
                 isDarkMode
                   ? 'bg-[#0B1326] border-[#3E4850]/40 hover:border-blue-500/60'
-                  : 'bg-white border-slate-200 hover:border-blue-300'
+                  : 'bg-white border-slate-200 hover:border-blue-300',
+                highlightedId === lead.id && 'ring-2 ring-blue-500 border-blue-500'
               )}
               onClick={() => setSelectedLead(lead)}
             >

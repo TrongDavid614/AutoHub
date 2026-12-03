@@ -10,6 +10,7 @@ import java.util.Optional;
 
 @Repository
 public interface YeuCauHoanCocRepository extends JpaRepository<YeuCauHoanCoc, Long> {
+    List<YeuCauHoanCoc> findAllByOrderByNgayGuiDescIdDesc();
     Optional<YeuCauHoanCoc> findByPhieuDatCocId(Long phieuDatCocId);
     List<YeuCauHoanCoc> findByTrangThai(TrangThaiHoanCoc trangThai);
     long countByTrangThai(TrangThaiHoanCoc trangThai);

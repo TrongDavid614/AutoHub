@@ -25,6 +25,7 @@ public class StaffRefundDocketDto {
     private String bankName;
     private String bankAccountNumber;
     private String bankAccountHolder;
+    private String createdAt;
     private String submittedAt;
     private String status;
     private List<String> evidenceUrls;

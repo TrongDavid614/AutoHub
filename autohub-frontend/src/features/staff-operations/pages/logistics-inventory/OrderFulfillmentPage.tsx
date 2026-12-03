@@ -7,9 +7,10 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAdminTheme } from '@/context/AdminThemeContext';
+import { useNotificationDeepLink } from '@/hooks/useNotificationDeepLink';
 import { staffService } from '@/features/staff-operations/services/staff.service';
 import type { StaffFulfillmentOrder } from '@/types/staff.types';
-import { cn, formatCurrencyVND } from '@/lib/utils';
+import { cn, compareNewestDesc, formatCurrencyVND } from '@/lib/utils';
 
 export const OrderFulfillmentPage: React.FC = () => {
   const { isDarkMode } = useAdminTheme();
@@ -26,6 +27,12 @@ export const OrderFulfillmentPage: React.FC = () => {
   const [submittingOrderId, setSubmittingOrderId] = useState<string | null>(null);
   const [isSubmittingHandover, setIsSubmittingHandover] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const highlightedId = useNotificationDeepLink(orders, {
+    onBeforeHighlight: (order) => {
+      setActiveTab(order.status);
+    },
+  });
 
   const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
     setToast({ type, message: msg });
@@ -68,43 +75,29 @@ export const OrderFulfillmentPage: React.FC = () => {
     };
   }, []);
 
-  const parseVietnameseDateTime = (value?: string): number => {
-    if (!value || value === '-') return 0;
-    const match = value.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})$/);
-    if (match) {
-      const [, dd, mm, yyyy, hh, min] = match;
-      return new Date(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh), Number(min)).getTime();
-    }
-    const parsed = Date.parse(value);
-    return Number.isNaN(parsed) ? 0 : parsed;
-  };
-
   const filteredOrders = useMemo(() => {
-    const filtered = (orders ?? []).filter((order) => {
-      const matchTab = order.status === activeTab;
-      const matchQuery =
-        !searchQuery ||
-        order.orderCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        order.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        order.customerPhone.includes(searchQuery) ||
-        (order.items ?? []).some(
-          (item) =>
-            item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            item.sku.toLowerCase().includes(searchQuery.toLowerCase())
-        );
-      return matchTab && matchQuery;
-    });
-
-    if (activeTab === 'SHIPPED') {
-      return [...filtered].sort((a, b) => {
-        const timeA = parseVietnameseDateTime(a.shippedAt || a.orderDate);
-        const timeB = parseVietnameseDateTime(b.shippedAt || b.orderDate);
-        if (timeB !== timeA) return timeB - timeA;
-        return Number(b.id) - Number(a.id);
-      });
-    }
-
-    return filtered;
+    return (orders ?? [])
+      .filter((order) => {
+        const matchTab = order.status === activeTab;
+        const matchQuery =
+          !searchQuery ||
+          order.orderCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          order.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          order.customerPhone.includes(searchQuery) ||
+          (order.items ?? []).some(
+            (item) =>
+              item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+              item.sku.toLowerCase().includes(searchQuery.toLowerCase())
+          );
+        return matchTab && matchQuery;
+      })
+      .sort((a, b) =>
+        compareNewestDesc(a, b, (o) =>
+          activeTab === 'SHIPPED'
+            ? [o.shippedAt, o.createdAt, o.orderDate]
+            : [o.createdAt, o.orderDate]
+        )
+      );
   }, [orders, activeTab, searchQuery]);
 
   const counts = useMemo(() => {
@@ -306,9 +299,11 @@ export const OrderFulfillmentPage: React.FC = () => {
           {filteredOrders.map((order) => (
             <div
               key={order.id}
+              id={`notif-target-${order.id}`}
               className={cn(
                 'p-5 rounded-xl border space-y-4 transition-all hover:shadow-md flex flex-col justify-between',
-                isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40' : 'bg-white border-slate-200'
+                isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40' : 'bg-white border-slate-200',
+                highlightedId === order.id && 'ring-2 ring-blue-500 border-blue-500'
               )}
             >
               <div>

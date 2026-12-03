@@ -10,6 +10,7 @@ import java.util.Optional;
 
 @Repository
 public interface YeuCauDoiTraRepository extends JpaRepository<YeuCauDoiTra, Long> {
+    List<YeuCauDoiTra> findAllByOrderByNgayGuiDescIdDesc();
     Optional<YeuCauDoiTra> findByDonHangId(Long donHangId);
     List<YeuCauDoiTra> findByTrangThai(TrangThaiDoiTra trangThai);
 }

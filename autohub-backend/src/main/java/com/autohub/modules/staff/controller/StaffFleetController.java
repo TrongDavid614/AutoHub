@@ -45,7 +45,7 @@ public class StaffFleetController {
     @GetMapping
     @Transactional(readOnly = true)
     public ResponseEntity<ApiResponse<List<DemoFleetCarDto>>> getDemoFleet() {
-        List<XeDemo> list = xeDemoRepository.findAll();
+        List<XeDemo> list = xeDemoRepository.findAllByOrderByIdDesc();
         List<DemoFleetCarDto> result = new ArrayList<>();
 
         for (XeDemo d : list) {

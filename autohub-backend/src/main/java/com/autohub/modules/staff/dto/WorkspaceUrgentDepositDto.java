@@ -20,5 +20,6 @@ public class WorkspaceUrgentDepositDto {
     private Long remainingSeconds;
     private String assignedVin;
     private String status;
+    private String createdAt;
 }
 

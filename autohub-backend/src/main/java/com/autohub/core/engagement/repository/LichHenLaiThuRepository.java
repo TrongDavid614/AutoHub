@@ -18,5 +18,6 @@ public interface LichHenLaiThuRepository extends JpaRepository<LichHenLaiThu, Lo
     List<LichHenLaiThu> findByTrangThaiAndDaGuiNhacLichFalseAndThoiGianHenBetween(TrangThaiLichHen trangThai, LocalDateTime from, LocalDateTime to);
     List<LichHenLaiThu> findByThoiGianHenBetweenAndTrangThaiIn(LocalDateTime from, LocalDateTime to, Collection<TrangThaiLichHen> statuses);
     List<LichHenLaiThu> findByShowroomIdAndThoiGianHenBetweenAndTrangThaiIn(Long showroomId, LocalDateTime from, LocalDateTime to, Collection<TrangThaiLichHen> statuses);
+    List<LichHenLaiThu> findAllByOrderByNgayTaoDescIdDesc();
     long countByTrangThai(TrangThaiLichHen trangThai);
 }

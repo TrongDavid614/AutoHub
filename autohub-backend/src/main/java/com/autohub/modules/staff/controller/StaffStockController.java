@@ -122,7 +122,7 @@ public class StaffStockController {
     public ResponseEntity<ApiResponse<List<StockTransferTicketDto>>> getTransferTickets() {
         List<PhieuDieuChuyenPhuKien> tickets;
         try {
-            tickets = phieuDieuChuyenPhuKienRepository.findAllByOrderByNgayTaoDesc();
+            tickets = phieuDieuChuyenPhuKienRepository.findAllByOrderByNgayTaoDescIdDesc();
         } catch (Exception ex) {
             tickets = List.of();
         }

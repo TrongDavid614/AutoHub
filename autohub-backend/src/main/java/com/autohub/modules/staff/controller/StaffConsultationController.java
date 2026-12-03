@@ -51,7 +51,7 @@ public class StaffConsultationController {
     @GetMapping
     @Transactional(readOnly = true)
     public ResponseEntity<ApiResponse<List<StaffConsultationDto>>> getConsultations() {
-        List<YeuCauTuVan> list = consultationRepository.findAll();
+        List<YeuCauTuVan> list = consultationRepository.findAllByOrderByNgayGuiDescIdDesc();
         List<StaffConsultationDto> result = new ArrayList<>();
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
@@ -75,6 +75,9 @@ public class StaffConsultationController {
                     .interestedCar(y.getPhienBanXe() != null ? y.getPhienBanXe().getTenPhienBan() : "Chưa chọn dòng xe")
                     .preferredTime(y.getKhungGioTiepNhan() != null ? y.getKhungGioTiepNhan() : "-")
                     .notes(y.getNoiDungCanTuVan() != null ? y.getNoiDungCanTuVan() : "")
+                    .createdAt(y.getNgayGui() != null
+                            ? y.getNgayGui().atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                            : null)
                     .receivedAt(y.getNgayGui() != null ? y.getNgayGui().format(fmt) : "-")
                     .status(y.getTrangThai() != null ? y.getTrangThai().name() : "PENDING")
                     .callHistory(history)
