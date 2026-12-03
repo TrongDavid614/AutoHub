@@ -212,7 +212,6 @@ export const CarMasterPage: React.FC = () => {
                 <th className="py-3 px-4 font-semibold text-right">Giá Niêm Yết</th>
                 <th className="py-3 px-4 font-semibold text-right">Mức Cọc 72h</th>
                 <th className="py-3 px-4 font-semibold text-center">Xe Demo</th>
-                <th className="py-3 px-4 font-semibold text-center">Trạng Thái AI</th>
                 <th className="py-3 px-4 font-semibold text-center">Trạng Thái</th>
                 <th className="py-3 px-4 font-semibold text-center">Thao Tác</th>
               </tr>
@@ -276,12 +275,6 @@ export const CarMasterPage: React.FC = () => {
                       </td>
                       <td className="py-4 px-4 text-center">
                         <div className={cn(
-                          'w-28 h-4 rounded mx-auto',
-                          isDarkMode ? 'bg-[#171F33]' : 'bg-slate-200'
-                        )} />
-                      </td>
-                      <td className="py-4 px-4 text-center">
-                        <div className={cn(
                           'w-20 h-4 rounded mx-auto',
                           isDarkMode ? 'bg-[#171F33]' : 'bg-slate-200'
                         )} />
@@ -300,7 +293,7 @@ export const CarMasterPage: React.FC = () => {
               {/* 2. Empty State */}
               {!isLoading && filteredCars.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center">
+                  <td colSpan={8} className="py-12 text-center">
                     <div className="flex flex-col items-center justify-center space-y-3">
                       <div className={cn(
                         'w-12 h-12 rounded-full flex items-center justify-center',
@@ -417,30 +410,6 @@ export const CarMasterPage: React.FC = () => {
                         )}
                       >
                         {car.demoCount}
-                      </span>
-                    </td>
-
-                    {/* AI Tools Status */}
-                    <td className="py-3 px-4 text-center">
-                      <span
-                        className={cn(
-                          'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono border',
-                          car.isVectorSynced
-                            ? isDarkMode
-                              ? 'bg-[#0D2818] border-emerald-500/40 text-emerald-400'
-                              : 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                            : isDarkMode
-                              ? 'bg-slate-900/80 border-slate-700 text-slate-400'
-                              : 'bg-slate-100 border-slate-300 text-slate-600'
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            'w-1.5 h-1.5 rounded-full',
-                            car.isVectorSynced ? 'bg-emerald-500' : 'bg-slate-400'
-                          )}
-                        />
-                        {car.vectorStatus}
                       </span>
                     </td>
 
