@@ -1,12 +1,10 @@
 import React, { useRef, useState } from 'react';
 import {
   Rotate3d,
-  Layers,
-  Sparkles,
+  Image as ImageIcon,
   Zap,
   Gauge,
   BatteryCharging,
-  Maximize2,
   Wind,
 } from 'lucide-react';
 import { trackUserEvent } from '@/lib/tracker';
@@ -44,10 +42,8 @@ interface CarStudioVisualizerProps {
 }
 
 const VIEW_TABS = [
+  { id: 'images', label: 'Hình ảnh xe', icon: ImageIcon },
   { id: 'exterior', label: 'Ngoại thất 360°', icon: Rotate3d },
-  { id: 'interior', label: 'Nội thất sang trọng', icon: Layers },
-  { id: 'detail', label: 'Góc nhìn chi tiết', icon: Sparkles },
-  { id: 'studio', label: 'STUDIO 4K HDR', icon: Maximize2 },
 ] as const;
 
 const PERSPECTIVES = [
@@ -95,7 +91,7 @@ export const CarStudioVisualizer: React.FC<CarStudioVisualizerProps> = ({
   carImages,
   car,
 }) => {
-  const [activeTab, setActiveTab] = useState<string>('exterior');
+  const [activeTab, setActiveTab] = useState<string>('images');
   const [activePerspective, setActivePerspective] = useState<number>(0);
   const hasTracked360Ref = useRef<boolean>(false);
 
@@ -186,22 +182,9 @@ export const CarStudioVisualizer: React.FC<CarStudioVisualizerProps> = ({
                   type="button"
                   onClick={() => {
                     setActiveTab(tab.id);
-                    if (tab.id === 'interior' && dynamicPerspectives.length > 2) {
-                      setActivePerspective(2);
-                    } else if (tab.id === 'detail' && dynamicPerspectives.length > 3) {
-                      setActivePerspective(3);
+                    if (tab.id === 'exterior') {
+                      track360Interaction('tab_exterior_360');
                     }
-                    trackUserEvent({
-                      loaiHanhVi: 'INTERACT_360',
-                      loaiThucThe: 'CAR',
-                      maThucThe: car?.id ? Number(car.id) || undefined : undefined,
-                      duLieuBoSung: {
-                        tabId: tab.id,
-                        tabLabel: tab.label,
-                        carName,
-                        activeTrim,
-                      },
-                    });
                   }}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${isActive
                     ? 'bg-[var(--accent)] text-white'
@@ -259,7 +242,7 @@ export const CarStudioVisualizer: React.FC<CarStudioVisualizerProps> = ({
               key={item.id}
               type="button"
               onClick={() => {
-                setActiveTab('detail');
+                setActiveTab('images');
                 setActivePerspective(index);
                 trackUserEvent({
                   loaiHanhVi: 'GALLERY_SLIDE',
