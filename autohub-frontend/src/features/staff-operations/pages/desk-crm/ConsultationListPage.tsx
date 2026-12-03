@@ -158,7 +158,7 @@ export const ConsultationListPage: React.FC = () => {
             Tiếp Nhận & Xử Lý Yêu Cầu Tư Vấn Khách Hàng (CRM)
           </h1>
           <p className={cn('text-sm mt-0.5', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
-            Dữ liệu trực tiếp từ SQL Server: Phân bổ Lead theo thời gian thực, lưu nhật ký cuộc gọi và ghi nhận nhu cầu xe.
+            Phân bổ Lead theo thời gian thực, lưu nhật ký cuộc gọi và ghi nhận nhu cầu xe.
           </p>
         </div>
 
