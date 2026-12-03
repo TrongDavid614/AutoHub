@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, ShoppingCart, Check, ExternalLink } from 'lucide-react';
+import { CheckCircle2, ShoppingCart, Check, ExternalLink, Wrench } from 'lucide-react';
 import { formatCurrencyVND } from '@/lib/utils';
 import { useCartStore } from '@/store/useCartStore';
 import type { AiRecommendedAccessory } from '@/types/ai.types';
@@ -14,42 +14,34 @@ export const RecommendedAccessoryCard: React.FC<RecommendedAccessoryCardProps> =
   const navigate = useNavigate();
   const addToCart = useCartStore((s) => s.addToCart);
   const [isAdded, setIsAdded] = useState(false);
+  const [hasImgError, setHasImgError] = useState(false);
 
   const handleAddToCart = () => {
+    const fallbackImg =
+      'https://images.unsplash.com/photo-1544829099-b9a0c07fad1a?w=600';
+    const resolvedImage = accessory.imageUrl || fallbackImg;
+
     const accessoryItem: Accessory = {
       id: accessory.accessoryId,
-      categoryId: 1,
-      categoryName: 'Hạ tầng sạc & Phụ kiện cao cấp',
+      categoryId: accessory.categoryId ?? 1,
+      categoryName: accessory.categoryName ?? 'Dụng cụ & Phụ kiện chính hãng',
       name: accessory.name,
       sku: accessory.sku,
-      brand: 'AutoHub Official',
+      brand: accessory.brand ?? 'AutoHub Official',
       price: accessory.price,
-      stockQuantity: 20,
-      thumbnailUrl:
-        accessory.imageUrl ||
-        'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?auto=format&fit=crop&w=400&q=80',
-      images: [
-        accessory.imageUrl ||
-          'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?auto=format&fit=crop&w=400&q=80',
-      ],
+      stockQuantity: accessory.stockQuantity ?? 1,
+      thumbnailUrl: resolvedImage,
+      images: [resolvedImage],
       description: accessory.description,
       specifications: {
-        'Công suất': '22kW 3-Phase',
-        'Chuẩn sạc': 'Type-2 IEC 62196',
-        'Chuẩn chống nước': 'IP65',
+        'Phân loại': accessory.categoryName ?? 'Dụng cụ & Phụ kiện chính hãng AutoHub',
+        'Quy cách kỹ thuật': accessory.description,
       },
-      compatibilities: [
-        {
-          carModelId: 1,
-          carModelName: 'AutoHub GT-e',
-          manufactureYearStart: 2024,
-          manufactureYearEnd: 2026,
-        },
-      ],
+      compatibilities: [],
       isActive: true,
     };
 
-    addToCart(accessoryItem, 1);
+    void addToCart(accessoryItem, 1);
     setIsAdded(true);
     setTimeout(() => setIsAdded(false), 2500);
   };
@@ -59,8 +51,8 @@ export const RecommendedAccessoryCard: React.FC<RecommendedAccessoryCardProps> =
       {/* Top Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--line)]">
         <div className="inline-flex items-center gap-2">
-          <span className="px-2.5 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold tabular-nums">
-            {accessory.matchPercentage}% phù hợp
+          <span className="px-2.5 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold">
+            Dụng cụ muốn mua
           </span>
           <span className="text-xs font-semibold text-[var(--text)]">
             {accessory.badgeTitle}
@@ -74,15 +66,18 @@ export const RecommendedAccessoryCard: React.FC<RecommendedAccessoryCardProps> =
 
       {/* Main Content & Image */}
       <div className="flex flex-col md:flex-row gap-5 items-start">
-        {accessory.imageUrl && (
-          <div className="w-full md:w-44 h-36 rounded-lg bg-[var(--surface-subtle)] border border-[var(--line)] overflow-hidden flex-shrink-0">
+        <div className="w-full md:w-44 h-36 rounded-lg bg-[var(--surface-subtle)] border border-[var(--line)] overflow-hidden flex-shrink-0 flex items-center justify-center">
+          {accessory.imageUrl && !hasImgError ? (
             <img
               src={accessory.imageUrl}
               alt={accessory.name}
+              onError={() => setHasImgError(true)}
               className="w-full h-full object-cover object-center"
             />
-          </div>
-        )}
+          ) : (
+            <Wrench className="w-10 h-10 text-[var(--text-muted)]" />
+          )}
+        </div>
 
         <div className="flex-1 space-y-2.5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -132,10 +127,10 @@ export const RecommendedAccessoryCard: React.FC<RecommendedAccessoryCardProps> =
 
         <button
           type="button"
-          onClick={() => navigate('/accessories')}
+          onClick={() => navigate(`/accessories/${accessory.accessoryId}`)}
           className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--text)] border border-[var(--line)] text-sm font-medium transition-colors cursor-pointer"
         >
-          <span>Xem danh mục phụ kiện cho xe này</span>
+          <span>Xem chi tiết dụng cụ</span>
           <ExternalLink className="w-3.5 h-3.5 text-[var(--text-muted)]" />
         </button>
       </div>
