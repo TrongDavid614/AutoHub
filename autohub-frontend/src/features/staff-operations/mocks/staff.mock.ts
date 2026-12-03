@@ -13,7 +13,6 @@ import type {
   StaffReturnItem,
   CrossBranchStock,
   DemoFleetCar,
-  ShiftHandoverRecord,
 } from '@/types/staff.types';
 
 export const MOCK_STAFF_KPIS: StaffKpiStat[] = [];
@@ -26,5 +25,4 @@ export const MOCK_STAFF_FULFILLMENT_ORDERS: StaffFulfillmentOrder[] = [];
 export const MOCK_STAFF_RETURN_ITEMS: StaffReturnItem[] = [];
 export const MOCK_CROSS_BRANCH_STOCKS: CrossBranchStock[] = [];
 export const MOCK_DEMO_FLEET: DemoFleetCar[] = [];
-export const MOCK_HANDOVER_HISTORY: ShiftHandoverRecord[] = [];
 

@@ -14,6 +14,7 @@ import java.util.List;
 public interface NhatKyTuVanRepository extends JpaRepository<NhatKyTuVan, Long> {
     List<NhatKyTuVan> findByYeuCauTuVanId(Long yeuCauTuVanId);
     List<NhatKyTuVan> findByNhanVienId(Long nhanVienId);
+    long countByNhanVienIdAndThoiGianTuongTacBetween(Long nhanVienId, LocalDateTime from, LocalDateTime to);
 
     @Query("SELECT COUNT(n) FROM NhatKyTuVan n WHERE n.thoiGianTuongTac >= :startOfDay")
     long countTodayConsultations(@Param("startOfDay") LocalDateTime startOfDay);

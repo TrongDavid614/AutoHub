@@ -11,6 +11,7 @@ public interface AdminStaffScheduleService {
     List<StaffMemberOptionDto> getStaffOptions(Long showroomId);
     AdminStaffScheduleDto createSchedule(CreateStaffScheduleRequest request);
     void deleteSchedule(Long id);
+    AdminShiftWorkSummaryDto getShiftWorkSummary(Long scheduleId);
     AutoScheduleResultDto autoSchedule(AutoScheduleRequest request);
     List<ShiftSwapRequestDto> getSwapRequests();
     ShiftSwapRequestDto createSwapRequest(CreateSwapRequestDto request);

@@ -296,20 +296,12 @@ export interface DemoFleetCar {
   maintenanceHistory?: DemoMaintenanceRecord[];
 }
 
-export interface ShiftHandoverRecord {
-  id: string;
-  handoverCode?: string;
-  shiftCode?: string;
-  shiftType: string;
-  date: string;
-  handedOverBy: string;
-  receivedBy: string;
-  pendingLeadsCount: number;
-  demoKeysVerified: boolean;
-  packedOrdersHandedOver: number;
-  notes: string;
-  createdAt?: string;
-}
+export type ShiftAttendanceStatus =
+  | 'CHUA_NHAN_CA'
+  | 'DANG_TRUC'
+  | 'HOAN_THANH'
+  | 'HOAN_THANH_TRE'
+  | 'VANG_MAT';
 
 export interface StaffProfile {
   id: number;
@@ -324,18 +316,54 @@ export interface StaffProfile {
   accountStatus: string;
 }
 
-export interface StaffColleague {
-  id: number;
-  staffCode: string;
-  fullName: string;
-  roleLabel: string;
-  showroomName: string;
-}
-
 export interface StaffScheduleItem {
   staffCode: string;
   shift: string;
   assignedShowroom: string;
+}
+
+export interface StaffShiftCard {
+  id: number;
+  staffId: number;
+  staffCode: string;
+  staffName: string;
+  showroomId: number | null;
+  showroomName: string;
+  ngayTruc: string; // yyyy-MM-dd
+  dateString: string; // dd/MM/yyyy
+  dayOfWeek: number; // 0..6
+  dayLabel: string;
+  caTruc: string; // CA_HANH_CHINH
+  shiftLabel: string;
+  shiftHours: string; // 08:00 - 17:30
+  specificTask: string;
+  status: ShiftAttendanceStatus;
+  checkInTime: string | null;
+  checkOutTime: string | null;
+  lateMinutes: number;
+  checkoutNote: string | null;
+  actualWorkMinutes: number | null;
+  isMine: boolean;
+  isToday: boolean;
+  canCheckIn: boolean;
+  checkInDisabledReason: string | null;
+  canCheckOut: boolean;
+  checkOutDisabledReason: string | null;
+}
+
+export interface StaffWeeklyScheduleResponse {
+  serverNow: string;
+  todayIso: string;
+  currentWeekStart: string;
+  selectedWeekStart: string;
+  selectedWeekEnd: string;
+  showroomId: number | null;
+  showroomName: string;
+  todayShift: StaffShiftCard | null;
+  weekShifts: StaffShiftCard[];
+  upcomingShifts: StaffShiftCard[];
+  shiftHistory: StaffShiftCard[];
+  availablePastWeekStarts: string[];
 }
 
 export interface StaffAiReplySuggestionDto {

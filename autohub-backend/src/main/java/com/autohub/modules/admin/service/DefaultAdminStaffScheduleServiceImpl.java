@@ -1,5 +1,12 @@
 package com.autohub.modules.admin.service;
 
+import com.autohub.common.exception.AppException;
+import com.autohub.core.deposit.repository.YeuCauHoanCocRepository;
+import com.autohub.core.engagement.entity.LichHenLaiThu;
+import com.autohub.core.engagement.repository.LichHenLaiThuRepository;
+import com.autohub.core.engagement.repository.NhatKyTuVanRepository;
+import com.autohub.core.engagement.repository.YeuCauTuVanRepository;
+import com.autohub.core.enums.TrangThaiLichHen;
 import com.autohub.core.enums.TrangThaiTaiKhoan;
 import com.autohub.core.enums.VaiTroNguoiDung;
 import com.autohub.core.showroom.entity.LichTrucNhanVien;
@@ -9,6 +16,7 @@ import com.autohub.core.showroom.repository.ShowroomRepository;
 import com.autohub.core.user.entity.NguoiDung;
 import com.autohub.core.user.repository.NguoiDungRepository;
 import com.autohub.modules.admin.dto.*;
+import com.autohub.modules.staff.service.StaffScheduleRealtimeService;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,8 +26,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
@@ -34,9 +45,17 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
     private final LichTrucNhanVienRepository lichTrucRepository;
     private final NguoiDungRepository nguoiDungRepository;
     private final ShowroomRepository showroomRepository;
+    private final NhatKyTuVanRepository nhatKyTuVanRepository;
+    private final YeuCauTuVanRepository yeuCauTuVanRepository;
+    private final YeuCauHoanCocRepository yeuCauHoanCocRepository;
+    private final LichHenLaiThuRepository lichHenLaiThuRepository;
+    private final StaffScheduleRealtimeService realtimeService;
     private final PasswordEncoder passwordEncoder;
 
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
+    private static final LocalTime SHIFT_END_TIME = LocalTime.of(17, 30, 0);
     private final Map<String, ShiftSwapRequestDto> swapRequestStore = new ConcurrentHashMap<>();
 
     @PostConstruct
@@ -197,16 +216,16 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
     @Transactional
     public AdminStaffScheduleDto createSchedule(CreateStaffScheduleRequest request) {
         NguoiDung staff = nguoiDungRepository.findById(request.getStaffId())
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy nhân viên ID: " + request.getStaffId()));
+                .orElseThrow(() -> new AppException("Không tìm thấy nhân viên ID: " + request.getStaffId()));
 
         Showroom showroom = showroomRepository.findById(request.getShowroomId())
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy Showroom ID: " + request.getShowroomId()));
+                .orElseThrow(() -> new AppException("Không tìm thấy Showroom ID: " + request.getShowroomId()));
 
-        String normalizedCa = normalizeCaTruc(request.getCaTruc());
+        String normalizedCa = "CA_HANH_CHINH";
 
-        // Hard constraint: không trùng ca của cùng 1 nhân viên trong ngày
-        if (lichTrucRepository.existsByNhanVienIdAndNgayTrucAndCaTruc(staff.getId(), request.getNgayTruc(), normalizedCa)) {
-            throw new IllegalStateException("Nhân viên " + staff.getHoTen() + " đã được xếp ca " + normalizedCa + " vào ngày " + request.getNgayTruc().format(DATE_FMT));
+        // Hard constraint: mỗi nhân viên chỉ có 1 Ca Hành Chính / ngày
+        if (lichTrucRepository.existsByNhanVienIdAndNgayTruc(staff.getId(), request.getNgayTruc())) {
+            throw new AppException("Nhân viên " + staff.getHoTen() + " đã được xếp Ca Hành Chính vào ngày " + request.getNgayTruc().format(DATE_FMT));
         }
 
         String task = (request.getGhiChu() != null && !request.getGhiChu().trim().isEmpty())
@@ -218,21 +237,81 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
                 .showroom(showroom)
                 .ngayTruc(request.getNgayTruc())
                 .caTruc(normalizedCa)
+                .trangThai("CHUA_NHAN_CA")
+                .soPhutTre(0)
                 .ghiChu(task)
-                .ngayTao(LocalDateTime.now())
+                .ngayTao(LocalDateTime.now(VN_ZONE))
                 .build();
 
         LichTrucNhanVien saved = lichTrucRepository.save(entity);
+        realtimeService.broadcast("SHIFT_CREATED", showroom.getId(), saved.getId());
         return toDto(saved);
     }
 
     @Override
     @Transactional
     public void deleteSchedule(Long id) {
-        if (!lichTrucRepository.existsById(id)) {
-            throw new IllegalArgumentException("Không tìm thấy ca trực ID: " + id);
-        }
+        LichTrucNhanVien existing = lichTrucRepository.findById(id)
+                .orElseThrow(() -> new AppException("Không tìm thấy ca trực ID: " + id));
+        Long srId = existing.getShowroom() != null ? existing.getShowroom().getId() : null;
         lichTrucRepository.deleteById(id);
+        realtimeService.broadcast("SHIFT_DELETED", srId, id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminShiftWorkSummaryDto getShiftWorkSummary(Long scheduleId) {
+        LichTrucNhanVien entity = lichTrucRepository.findById(scheduleId)
+                .orElseThrow(() -> new AppException("Không tìm thấy ca trực ID: " + scheduleId));
+
+        NguoiDung staff = entity.getNhanVien();
+        Showroom showroom = entity.getShowroom();
+        LocalDate shiftDate = entity.getNgayTruc();
+        LocalDateTime dayStart = shiftDate.atStartOfDay();
+        LocalDateTime dayEnd = shiftDate.atTime(23, 59, 59);
+
+        long consultationsLogged = staff != null
+                ? nhatKyTuVanRepository.countByNhanVienIdAndThoiGianTuongTacBetween(staff.getId(), dayStart, dayEnd)
+                : 0L;
+        long consultationsAssigned = staff != null
+                ? yeuCauTuVanRepository.countByNhanVienIdAndNgayGuiBetween(staff.getId(), dayStart, dayEnd)
+                : 0L;
+        long refundsReviewed = staff != null
+                ? yeuCauHoanCocRepository.countByNhanVienDoiSoatIdAndNgayXuLyBetween(staff.getId(), dayStart, dayEnd)
+                : 0L;
+
+        List<LichHenLaiThu> showroomTestDrives = showroom != null
+                ? lichHenLaiThuRepository.findByShowroomIdAndThoiGianHenBetweenAndTrangThaiIn(
+                        showroom.getId(),
+                        dayStart,
+                        dayEnd,
+                        List.of(TrangThaiLichHen.PENDING, TrangThaiLichHen.CONFIRMED, TrangThaiLichHen.COMPLETED)
+                )
+                : List.of();
+        long testDriveCompleted = showroomTestDrives.stream()
+                .filter(td -> td.getTrangThai() == TrangThaiLichHen.COMPLETED)
+                .count();
+
+        Long actualWorkMinutes = computeActualWorkMinutes(entity);
+
+        return AdminShiftWorkSummaryDto.builder()
+                .scheduleId(entity.getId())
+                .staffId(staff != null ? staff.getId() : null)
+                .staffName(staff != null ? staff.getHoTen() : "-")
+                .staffCode(staff != null ? "STF-" + String.format("%03d", staff.getId()) : "STF-000")
+                .dateString(shiftDate.format(DATE_FMT))
+                .status(resolveStatus(entity))
+                .checkInTime(entity.getGioCheckIn() != null ? entity.getGioCheckIn().format(TIME_FMT) : null)
+                .checkOutTime(entity.getGioCheckOut() != null ? entity.getGioCheckOut().format(TIME_FMT) : null)
+                .lateMinutes(entity.getSoPhutTre() != null ? entity.getSoPhutTre() : 0)
+                .actualWorkMinutes(actualWorkMinutes)
+                .checkoutNote(entity.getGhiChuKetCa())
+                .consultationsLogged(consultationsLogged)
+                .consultationsAssigned(consultationsAssigned)
+                .refundsReviewed(refundsReviewed)
+                .showroomTestDrivesTotal(showroomTestDrives.size())
+                .showroomTestDrivesCompleted(testDriveCompleted)
+                .build();
     }
 
     /**
@@ -324,26 +403,14 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
                 assignedDays.put(s.getId(), new HashSet<>());
             }
 
-            // Duyệt 7 ngày từ Thứ Hai đến Chủ Nhật
+            // Duyệt 7 ngày từ Thứ Hai đến Chủ Nhật (mỗi nhân viên 1 Ca Hành Chính / ngày)
             for (int dayOffset = 0; dayOffset < 7; dayOffset++) {
                 LocalDate currentDate = monday.plusDays(dayOffset);
-                boolean isWeekend = (dayOffset >= 5); // T7, CN cao điểm
+                boolean isWeekend = (dayOffset >= 5);
 
-                // Ca Sáng: 08:00 - 15:00
-                assignSlot(showroom, currentDate, "CA_SANG", "SUPERVISOR", staffByRole, shiftsPerStaff, assignedDays, lastShiftOfDayBefore, maxShifts, isWeekend, allCreated, uniqueStaffAssigned);
-                assignSlot(showroom, currentDate, "CA_SANG", "SALES", staffByRole, shiftsPerStaff, assignedDays, lastShiftOfDayBefore, maxShifts, isWeekend, allCreated, uniqueStaffAssigned);
-                if (isWeekend) {
-                    assignSlot(showroom, currentDate, "CA_SANG", "SALES", staffByRole, shiftsPerStaff, assignedDays, lastShiftOfDayBefore, maxShifts, isWeekend, allCreated, uniqueStaffAssigned);
-                }
-                assignSlot(showroom, currentDate, "CA_SANG", "TEST_DRIVE", staffByRole, shiftsPerStaff, assignedDays, lastShiftOfDayBefore, maxShifts, isWeekend, allCreated, uniqueStaffAssigned);
-                assignSlot(showroom, currentDate, "CA_SANG", "WAREHOUSE", staffByRole, shiftsPerStaff, assignedDays, lastShiftOfDayBefore, maxShifts, isWeekend, allCreated, uniqueStaffAssigned);
-
-                // Ca Chiều: 14:30 - 21:00
-                assignSlot(showroom, currentDate, "CA_CHIEU", "SUPERVISOR", staffByRole, shiftsPerStaff, assignedDays, lastShiftOfDayBefore, maxShifts, isWeekend, allCreated, uniqueStaffAssigned);
-                assignSlot(showroom, currentDate, "CA_CHIEU", "SALES", staffByRole, shiftsPerStaff, assignedDays, lastShiftOfDayBefore, maxShifts, isWeekend, allCreated, uniqueStaffAssigned);
-                assignSlot(showroom, currentDate, "CA_CHIEU", "TEST_DRIVE", staffByRole, shiftsPerStaff, assignedDays, lastShiftOfDayBefore, maxShifts, isWeekend, allCreated, uniqueStaffAssigned);
-                if (isWeekend) {
-                    assignSlot(showroom, currentDate, "CA_CHIEU", "TEST_DRIVE", staffByRole, shiftsPerStaff, assignedDays, lastShiftOfDayBefore, maxShifts, isWeekend, allCreated, uniqueStaffAssigned);
+                assignSlot(showroom, currentDate, "CA_HANH_CHINH", "SALES", staffByRole, shiftsPerStaff, assignedDays, lastShiftOfDayBefore, maxShifts, isWeekend, allCreated, uniqueStaffAssigned);
+                if (isWeekend && showroomStaff.size() > 1) {
+                    assignSlot(showroom, currentDate, "CA_HANH_CHINH", "SALES", staffByRole, shiftsPerStaff, assignedDays, lastShiftOfDayBefore, maxShifts, isWeekend, allCreated, uniqueStaffAssigned);
                 }
             }
         }
@@ -353,7 +420,7 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
         int totalShifts = savedList.size();
         int totalStaff = uniqueStaffAssigned.size();
         double avgShifts = totalStaff > 0 ? (double) totalShifts / totalStaff : 0.0;
-        double avgHours = avgShifts * 7.0;
+        double avgHours = avgShifts * 8.0;
 
         List<AdminStaffScheduleDto> dtos = savedList.stream().map(this::toDto).collect(Collectors.toList());
 
@@ -422,15 +489,17 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
         lastShiftOfDayBefore.put(chosen.getId(), caTruc);
         uniqueStaffAssigned.add(chosen.getId());
 
-        String task = generateDefaultTask(requiredRole, caTruc, date);
+        String task = generateDefaultTask(requiredRole, "CA_HANH_CHINH", date);
 
         LichTrucNhanVien entity = LichTrucNhanVien.builder()
                 .nhanVien(chosen)
                 .showroom(showroom)
                 .ngayTruc(date)
-                .caTruc(caTruc)
+                .caTruc("CA_HANH_CHINH")
+                .trangThai("CHUA_NHAN_CA")
+                .soPhutTre(0)
                 .ghiChu(task)
-                .ngayTao(LocalDateTime.now())
+                .ngayTao(LocalDateTime.now(VN_ZONE))
                 .build();
 
         allCreated.add(entity);
@@ -438,40 +507,10 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
 
     private String generateDefaultTask(String role, String caTruc, LocalDate date) {
         boolean isWeekend = (date.getDayOfWeek() == DayOfWeek.SATURDAY || date.getDayOfWeek() == DayOfWeek.SUNDAY);
-        switch (role) {
-            case "SUPERVISOR":
-                if ("CA_SANG".equals(caTruc)) {
-                    return "Điều phối mở cửa showroom, kiểm tra két quỹ POS và bàn giao tủ khóa Demo";
-                } else if (isWeekend) {
-                    return "Trực cao điểm cuối tuần, giám sát tiếp đón khách VIP và duyệt hợp đồng cọc xe 72h";
-                } else {
-                    return "Giám sát giao dịch cọc xe 72h, chốt biên bản bàn giao ca cuối ngày và đối soát két quỹ";
-                }
-            case "SALES":
-                if (isWeekend) {
-                    return "Tiếp đón khách lái thử cao điểm cuối tuần, tư vấn dự toán lăn bánh và chốt cọc VIN";
-                } else if ("CA_SANG".equals(caTruc)) {
-                    return "Tiếp khách tham quan showroom, tư vấn báo giá lăn bánh và đối soát voucher trả góp";
-                } else {
-                    return "Tư vấn hợp đồng tài chính mua trả góp cho khách VIP, xử lý thủ tục giữ chỗ xe";
-                }
-            case "TEST_DRIVE":
-                if (isWeekend) {
-                    return "Đồng hành 6-8 lượt khách trải nghiệm lái thử xe điện AutoHub GT-e & VF8";
-                } else if ("CA_SANG".equals(caTruc)) {
-                    return "Kiểm tra áp suất lốp, tình trạng pin xe Demo, hướng dẫn 4 lượt khách lái thử tuyến đô thị";
-                } else {
-                    return "Hỗ trợ khách trải nghiệm tính năng sạc nhanh 800V SiC và hướng dẫn lái thử xe cao tốc";
-                }
-            case "WAREHOUSE":
-                if ("CA_SANG".equals(caTruc)) {
-                    return "Kiểm kê phụ kiện cao cấp, đóng gói kiện hàng COD giao khách và chuẩn bị phụ kiện lắp đặt";
-                } else {
-                    return "Bàn giao phụ kiện lắp đặt trực tiếp tại xưởng dịch vụ và cập nhật tồn kho SiC";
-                }
-            default:
-                return "Trực vận hành showroom và chăm sóc khách hàng theo quy chuẩn";
+        if (isWeekend) {
+            return "Tiếp đón khách tham quan & lái thử cao điểm cuối tuần, tư vấn báo giá lăn bánh và xử lý cọc VIN";
         }
+        return "Tư vấn bán hàng tại showroom, điều phối lái thử xe Demo, đối soát cọc 72h và hỗ trợ xuất kho phụ kiện";
     }
 
     @Override
@@ -651,6 +690,7 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
         String dateStr = entity.getNgayTruc() != null ? entity.getNgayTruc().format(DATE_FMT) : "";
 
         String status = resolveStatus(entity);
+        Long actualWorkMinutes = computeActualWorkMinutes(entity);
 
         return AdminStaffScheduleDto.builder()
                 .id(entity.getId())
@@ -666,11 +706,16 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
                 .ngayTruc(entity.getNgayTruc())
                 .dayOfWeek(dayOfWeek)
                 .dateString(dateStr)
-                .caTruc(entity.getCaTruc())
+                .caTruc("CA_HANH_CHINH")
                 .shiftType(shiftType)
                 .shiftHours(hours)
-                .specificTask(entity.getGhiChu() != null ? entity.getGhiChu() : "Trực vận hành tiêu chuẩn")
+                .specificTask(entity.getGhiChu() != null ? entity.getGhiChu() : "Trực vận hành showroom & tư vấn bán hàng")
                 .status(status)
+                .checkInTime(entity.getGioCheckIn() != null ? entity.getGioCheckIn().format(TIME_FMT) : null)
+                .checkOutTime(entity.getGioCheckOut() != null ? entity.getGioCheckOut().format(TIME_FMT) : null)
+                .lateMinutes(entity.getSoPhutTre() != null ? entity.getSoPhutTre() : 0)
+                .checkoutNote(entity.getGhiChuKetCa())
+                .actualWorkMinutes(actualWorkMinutes)
                 .ngayTao(entity.getNgayTao())
                 .build();
     }
@@ -708,46 +753,43 @@ public class DefaultAdminStaffScheduleServiceImpl implements AdminStaffScheduleS
     }
 
     private String normalizeCaTruc(String input) {
-        if (input == null) return "CA_SANG";
-        String upper = input.toUpperCase().trim();
-        if (upper.equals("MORNING") || upper.equals("CA_SANG")) return "CA_SANG";
-        if (upper.equals("AFTERNOON") || upper.equals("CA_CHIEU")) return "CA_CHIEU";
-        if (upper.equals("FULL_DAY") || upper.equals("CA_HANH_CHINH") || upper.equals("CA_FULL")) return "CA_HANH_CHINH";
-        if (upper.equals("CA_TOI")) return "CA_TOI";
-        return "CA_SANG";
+        return "CA_HANH_CHINH";
     }
 
     private String resolveShiftType(String caTruc) {
-        if (caTruc == null) return "MORNING";
-        switch (caTruc) {
-            case "CA_CHIEU": return "AFTERNOON";
-            case "CA_HANH_CHINH":
-            case "CA_FULL": return "FULL_DAY";
-            default: return "MORNING";
-        }
+        return "FULL_DAY";
     }
 
     private String resolveShiftHours(String caTruc) {
-        if (caTruc == null) return "08:00 - 15:00";
-        switch (caTruc) {
-            case "CA_CHIEU": return "14:30 - 21:00";
-            case "CA_HANH_CHINH":
-            case "CA_FULL": return "08:30 - 17:30";
-            case "CA_TOI": return "18:00 - 22:00";
-            default: return "08:00 - 15:00";
-        }
+        return "08:00 - 17:30";
+    }
+
+    private Long computeActualWorkMinutes(LichTrucNhanVien entity) {
+        if (entity.getGioCheckIn() == null) return null;
+        LocalDateTime end = entity.getGioCheckOut() != null
+                ? entity.getGioCheckOut()
+                : LocalDateTime.now(VN_ZONE);
+        return Math.max(0L, Duration.between(entity.getGioCheckIn(), end).toMinutes());
     }
 
     private String resolveStatus(LichTrucNhanVien entity) {
-        LocalDate today = LocalDate.now();
-        if (entity.getNgayTruc() == null) return "CONFIRMED";
-        if (entity.getNgayTruc().isEqual(today)) {
-            return "IN_PROGRESS";
+        LocalDateTime nowVn = LocalDateTime.now(VN_ZONE);
+        LocalDate today = nowVn.toLocalDate();
+        LocalTime nowTime = nowVn.toLocalTime();
+        String dbStatus = entity.getTrangThai();
+
+        if (dbStatus == null || dbStatus.isBlank() || "CHUA_NHAN_CA".equalsIgnoreCase(dbStatus)) {
+            if (entity.getNgayTruc() != null) {
+                if (entity.getNgayTruc().isBefore(today)) {
+                    return "VANG_MAT";
+                }
+                if (entity.getNgayTruc().isEqual(today) && !nowTime.isBefore(SHIFT_END_TIME)) {
+                    return "VANG_MAT";
+                }
+            }
+            return "CHUA_NHAN_CA";
         }
-        if (entity.getNgayTruc().isBefore(today)) {
-            return "COMPLETED";
-        }
-        return "CONFIRMED";
+        return dbStatus.toUpperCase();
     }
 }
 
