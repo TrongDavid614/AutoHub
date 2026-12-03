@@ -12,7 +12,6 @@ import {
   Wrench,
   UserCheck,
   Search,
-  Bell,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -21,8 +20,11 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { Logo } from '@/components/Logo';
+import { NotificationBellDropdown, type SharedNotificationItem } from '@/components/NotificationBellDropdown';
 import { cn } from '@/lib/utils';
 import { AdminThemeProvider, useAdminTheme } from '@/context/AdminThemeContext';
+import { StaffNotificationProvider } from '@/features/staff-operations/context/StaffNotificationContext';
+import { useStaffNotifications } from '@/features/staff-operations/hooks/useStaffNotifications';
 import { staffService } from '@/features/staff-operations/services/staff.service';
 import type { WorkspaceMetricsResponse } from '@/types/staff.types';
 
@@ -154,7 +156,22 @@ const StaffLayoutContent: React.FC = () => {
     [counts]
   );
 
-  const notificationCount = (counts?.pendingLeads || 0) + (counts?.activeDeposits || 0);
+  const { notifications, seenIds, hasNewAlert, markSeen, markAllSeen } = useStaffNotifications();
+
+  const notificationItems: SharedNotificationItem[] = useMemo(
+    () =>
+      (notifications?.items || []).map((item) => ({
+        id: item.id,
+        title: item.title,
+        subtitle: item.subtitle,
+        badgeLabel: item.badgeLabel,
+        priorityGroup: item.priorityGroup,
+        targetPath: item.targetPath,
+        dueAt: item.dueAt,
+        overdue: item.overdue,
+      })),
+    [notifications]
+  );
 
   return (
     <div className="min-h-screen flex font-sans antialiased bg-[var(--bg)] text-[var(--text)]">
@@ -261,59 +278,28 @@ const StaffLayoutContent: React.FC = () => {
               {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowNotifications(!showNotifications);
-                  setShowUserMenu(false);
-                }}
-                className="relative w-9 h-9 rounded-[var(--radius-sm)] border border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--text-secondary)] flex items-center justify-center transition-colors cursor-pointer"
-                title="Nhiệm vụ ca trực"
-                aria-label="Thông báo nhiệm vụ ca trực"
-              >
-                <Bell className="w-4 h-4" />
-                {notificationCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--status-danger)] text-white text-[11px] font-semibold flex items-center justify-center tabular-nums">
-                    {notificationCount}
-                  </span>
-                )}
-              </button>
-
-              {showNotifications && (
-                <div className="absolute right-0 mt-2 w-80 bg-[var(--surface)] border border-[var(--line)] rounded-[var(--radius)] shadow-lg p-4 space-y-3 z-50 text-[13px] animate-fadeIn">
-                  <div className="flex items-center justify-between pb-2 border-b border-[var(--line)]">
-                    <span className="font-semibold text-[var(--text)]">Nhiệm vụ ca trực</span>
-                    <span className="text-[12px] text-[var(--text-muted)] tabular-nums">
-                      {(workspaceData?.urgentDeposits.length || 0) + (workspaceData?.todayTimeline.length || 0)} mục
-                    </span>
-                  </div>
-                  <div className="space-y-2 max-h-60 overflow-y-auto">
-                    {(workspaceData?.urgentDeposits || []).slice(0, 2).map((dep) => (
-                      <div key={dep.id} className="p-2.5 rounded-[var(--radius-sm)] bg-[var(--surface-subtle)] border border-[var(--line)]">
-                        <div className="font-medium text-[var(--text)]">Phiếu cọc {dep.depositCode}</div>
-                        <div className="text-[12px] text-[var(--text-muted)]">
-                          {dep.customerName} • {dep.assignedVin ? `VIN: ${dep.assignedVin}` : 'Chưa gán VIN'}
-                        </div>
-                      </div>
-                    ))}
-                    {(workspaceData?.todayTimeline || []).slice(0, 2).map((slot) => (
-                      <div key={slot.id} className="p-2.5 rounded-[var(--radius-sm)] bg-[var(--surface-subtle)] border border-[var(--line)]">
-                        <div className="font-medium text-[var(--text)]">Lái thử {slot.timeSlot}</div>
-                        <div className="text-[12px] text-[var(--text-muted)]">
-                          {slot.customerName} • {slot.carModel}
-                        </div>
-                      </div>
-                    ))}
-                    {(!workspaceData || (workspaceData.urgentDeposits.length === 0 && workspaceData.todayTimeline.length === 0)) && (
-                      <div className="text-[13px] text-[var(--text-muted)] text-center py-3">
-                        Chưa có nhiệm vụ mới trong ca trực.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+            <NotificationBellDropdown
+              title="Nhiệm vụ cần xử lý"
+              count={notifications?.count ?? 0}
+              countSuffix="việc chờ"
+              remainingCount={notifications?.remainingCount ?? 0}
+              items={notificationItems}
+              seenIds={seenIds}
+              hasNewAlert={hasNewAlert}
+              isOpen={showNotifications}
+              onToggle={() => {
+                setShowNotifications(!showNotifications);
+                setShowUserMenu(false);
+              }}
+              onClose={() => setShowNotifications(false)}
+              onSelectItem={(item) => {
+                markSeen(item.id);
+                navigate(item.targetPath);
+              }}
+              onMarkAllSeen={markAllSeen}
+              emptyText="Tất cả nghiệp vụ hiện đều đã xử lý xong."
+              ariaLabel="Thông báo nhiệm vụ cần xử lý"
+            />
 
             <div className="relative">
               <button
@@ -387,7 +373,9 @@ const StaffLayoutContent: React.FC = () => {
 export const StaffLayout: React.FC = () => {
   return (
     <AdminThemeProvider>
-      <StaffLayoutContent />
+      <StaffNotificationProvider>
+        <StaffLayoutContent />
+      </StaffNotificationProvider>
     </AdminThemeProvider>
   );
 };

@@ -20,6 +20,7 @@ import type {
   StaffAiReplySuggestionDto,
   StockTransferTicket,
   WorkspaceMetricsResponse,
+  StaffNotificationsResponse,
 } from '@/types/staff.types';
 
 const ENDPOINTS = API_CONFIG.ENDPOINTS.STAFF;
@@ -242,6 +243,29 @@ export const staffService = {
     const res = await axiosClient.get<ApiResponse<WorkspaceMetricsResponse>>(ENDPOINTS.WORKSPACE);
     const apiRes = res as unknown as ApiResponse<WorkspaceMetricsResponse>;
     return apiRes.data;
+  },
+
+  async getWorkspaceNotifications(
+    etag?: string | null,
+    signal?: AbortSignal
+  ): Promise<{ notModified: boolean; data?: StaffNotificationsResponse }> {
+    const headers: Record<string, string> = {};
+    if (etag) {
+      headers['If-None-Match'] = etag;
+    }
+    const res = await axiosClient.get<ApiResponse<StaffNotificationsResponse> | null>(
+      ENDPOINTS.WORKSPACE_NOTIFICATIONS,
+      {
+        headers,
+        signal,
+        validateStatus: (status) => (status >= 200 && status < 300) || status === 304,
+      }
+    );
+    if (res === null) {
+      return { notModified: true };
+    }
+    const apiRes = res as unknown as ApiResponse<StaffNotificationsResponse>;
+    return { notModified: false, data: apiRes.data };
   },
 
   // 9. Tra cứu tồn kho & Điều chuyển chi nhánh (UC23 / F21)

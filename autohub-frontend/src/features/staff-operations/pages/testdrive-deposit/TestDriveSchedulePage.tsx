@@ -9,9 +9,10 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAdminTheme } from '@/context/AdminThemeContext';
+import { useNotificationDeepLink } from '@/hooks/useNotificationDeepLink';
 import { staffService } from '@/features/staff-operations/services/staff.service';
 import type { DemoCarOption, StaffTestDriveBooking } from '@/types/staff.types';
-import { cn } from '@/lib/utils';
+import { cn, compareNewestDesc } from '@/lib/utils';
 
 type StaffBookingFilter = 'ALL' | 'PENDING' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
 
@@ -58,6 +59,19 @@ export const TestDriveSchedulePage: React.FC = () => {
   const [evalRating, setEvalRating] = useState(5);
   const [evalIntent, setEvalIntent] = useState('Rất cao (Dự kiến đặt cọc trong tuần)');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const highlightedId = useNotificationDeepLink(bookings, {
+    onBeforeHighlight: (b) => {
+      setStatusFilter(b.status);
+    },
+    onOpen: (b) => {
+      if (b.status === 'PENDING') {
+        setDispatchItem(b);
+      } else if (b.status === 'CONFIRMED') {
+        setEvaluationItem(b);
+      }
+    },
+  });
 
   const showToast = (type: 'success' | 'error', message: string) => {
     setToast({ type, message });
@@ -113,14 +127,16 @@ export const TestDriveSchedulePage: React.FC = () => {
     };
   }, []);
 
-  const filteredBookings = (bookings ?? []).filter((b) => {
-    const matchStatus = statusFilter === 'ALL' || b.status === statusFilter;
-    const matchSearch =
-      b.customerName.toLowerCase().includes(search.toLowerCase()) ||
-      b.carModel.toLowerCase().includes(search.toLowerCase()) ||
-      b.bookingCode.toLowerCase().includes(search.toLowerCase());
-    return matchStatus && matchSearch;
-  });
+  const filteredBookings = (bookings ?? [])
+    .filter((b) => {
+      const matchStatus = statusFilter === 'ALL' || b.status === statusFilter;
+      const matchSearch =
+        b.customerName.toLowerCase().includes(search.toLowerCase()) ||
+        b.carModel.toLowerCase().includes(search.toLowerCase()) ||
+        b.bookingCode.toLowerCase().includes(search.toLowerCase());
+      return matchStatus && matchSearch;
+    })
+    .sort((a, b) => compareNewestDesc(a, b, (booking) => [booking.createdAt, booking.scheduledTime]));
 
   const compatibleDemoCars = useMemo(() => {
     if (!dispatchItem) return [];
@@ -332,9 +348,11 @@ export const TestDriveSchedulePage: React.FC = () => {
             return (
               <div
                 key={b.id}
+                id={`notif-target-${b.id}`}
                 className={cn(
                   'p-4 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-4',
-                  isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40' : 'bg-white border-slate-200 shadow-xs'
+                  isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/40' : 'bg-white border-slate-200 shadow-xs',
+                  highlightedId === b.id && 'ring-2 ring-blue-500 border-blue-500'
                 )}
               >
                 <div className="flex items-start gap-4">
@@ -409,7 +427,15 @@ export const TestDriveSchedulePage: React.FC = () => {
               {filteredBookings.map((b) => {
                 const badge = STATUS_BADGE_MAP[b.status] ?? STATUS_BADGE_MAP.PENDING;
                 return (
-                <tr key={b.id} className={cn('hover:bg-slate-50/50 dark:hover:bg-[#131B2E]/50 transition-colors', isDarkMode ? 'bg-[#0B1326]' : 'bg-white')}>
+                <tr
+                  key={b.id}
+                  id={`notif-target-${b.id}`}
+                  className={cn(
+                    'hover:bg-slate-50/50 dark:hover:bg-[#131B2E]/50 transition-colors',
+                    isDarkMode ? 'bg-[#0B1326]' : 'bg-white',
+                    highlightedId === b.id && 'ring-2 ring-inset ring-blue-500 bg-blue-50/40 dark:bg-blue-950/30'
+                  )}
+                >
                   <td className="py-3.5 px-4 font-mono font-bold text-blue-600 dark:text-[#89CEFF]">
                     {b.bookingCode}
                   </td>

@@ -36,11 +36,7 @@ public class StaffReturnController {
     @GetMapping
     @Transactional(readOnly = true)
     public ResponseEntity<ApiResponse<List<StaffReturnItemDto>>> getReturnItems() {
-        List<YeuCauDoiTra> list = new ArrayList<>(returnRepository.findAll());
-        list.sort(Comparator.comparing(
-                YeuCauDoiTra::getNgayGui,
-                Comparator.nullsLast(Comparator.reverseOrder())
-        ).thenComparing(YeuCauDoiTra::getId, Comparator.reverseOrder()));
+        List<YeuCauDoiTra> list = returnRepository.findAllByOrderByNgayGuiDescIdDesc();
 
         List<StaffReturnItemDto> result = new ArrayList<>();
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
@@ -67,6 +63,9 @@ public class StaffReturnController {
                     .desiredResolution(r.getPhuongAnMongMuon())
                     .newTrackingNumber(r.getMaVanDonMoi())
                     .reason(r.getLyDo() != null ? r.getLyDo() : "Đổi trả sản phẩm")
+                    .createdAt(r.getNgayGui() != null
+                            ? r.getNgayGui().atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                            : null)
                     .requestedAt(r.getNgayGui() != null ? r.getNgayGui().format(fmt) : "-")
                     .evidenceImages(r.getMinhChung() != null && !r.getMinhChung().isBlank()
                             ? List.of(r.getMinhChung()) : List.of())

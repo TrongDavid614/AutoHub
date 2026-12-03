@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -40,12 +41,14 @@ public class StaffFulfillmentController {
     private final TonKhoPhuKienShowroomRepository tonKhoPhuKienShowroomRepository;
     private final NguoiDungRepository nguoiDungRepository;
 
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
     @GetMapping
     @Transactional(readOnly = true)
     public ResponseEntity<ApiResponse<List<StaffFulfillmentOrderDto>>> getFulfillmentOrders(Authentication authentication) {
         Long staffShowroomId = resolveStaffShowroomId(authentication);
 
-        List<DonHangPhuKien> list = new ArrayList<>(orderRepository.findAll());
+        List<DonHangPhuKien> list = new ArrayList<>(orderRepository.findAllByOrderByNgayDatDescIdDesc());
         list.sort(Comparator.comparing(
                 this::resolveSortTimestamp,
                 Comparator.nullsLast(Comparator.reverseOrder())
@@ -114,6 +117,9 @@ public class StaffFulfillmentController {
                     .shippingAddress(o.getDiaChiGiaoHang() != null ? o.getDiaChiGiaoHang() : "-")
                     .paymentMethod(o.getPhuongThucThanhToan() != null ? o.getPhuongThucThanhToan().name() : null)
                     .orderDate(o.getNgayDat() != null ? o.getNgayDat().format(fmt) : "-")
+                    .createdAt(o.getNgayDat() != null
+                            ? o.getNgayDat().atZone(VN_ZONE).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                            : null)
                     .totalAmount(o.getTongTien() != null ? o.getTongTien().doubleValue() : 0.0)
                     .status(status)
                     .items(items)

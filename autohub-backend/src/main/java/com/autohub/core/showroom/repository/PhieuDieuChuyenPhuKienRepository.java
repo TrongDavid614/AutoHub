@@ -9,4 +9,5 @@ import java.util.List;
 @Repository
 public interface PhieuDieuChuyenPhuKienRepository extends JpaRepository<PhieuDieuChuyenPhuKien, Long> {
     List<PhieuDieuChuyenPhuKien> findAllByOrderByNgayTaoDesc();
+    List<PhieuDieuChuyenPhuKien> findAllByOrderByNgayTaoDescIdDesc();
 }

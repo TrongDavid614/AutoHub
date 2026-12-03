@@ -17,12 +17,18 @@ import com.autohub.core.enums.TrangThaiLichHen;
 import com.autohub.core.enums.TrangThaiPhieuCoc;
 import com.autohub.core.enums.TrangThaiYeuCauTuVan;
 import com.autohub.modules.staff.dto.*;
+import com.autohub.modules.staff.service.StaffNotificationService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
@@ -43,15 +49,35 @@ public class StaffWorkspaceController {
     private final PhieuDatCocRepository depositRepository;
     private final DonHangPhuKienRepository orderRepository;
     private final YeuCauHoanCocRepository refundRepository;
+    private final StaffNotificationService staffNotificationService;
+
+    @GetMapping("/notifications")
+    @Transactional(readOnly = true)
+    public ResponseEntity<ApiResponse<StaffNotificationsResponseDto>> getStaffNotifications(
+            Authentication authentication,
+            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch,
+            @RequestParam(value = "categories", required = false) String categories
+    ) {
+        StaffNotificationsResponseDto dto = staffNotificationService.buildNotifications(authentication, categories);
+        String currentEtag = dto.getEtag();
+        if (ifNoneMatch != null && currentEtag != null && ifNoneMatch.trim().equals(currentEtag)) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
+                    .eTag(currentEtag)
+                    .build();
+        }
+        return ResponseEntity.ok()
+                .eTag(currentEtag)
+                .body(ApiResponse.ok(dto, "Lấy danh sách nhiệm vụ cần xử lý thành công"));
+    }
 
     @GetMapping
     @Transactional(readOnly = true)
     public ResponseEntity<ApiResponse<StaffWorkspaceDto>> getWorkspaceMetrics() {
-        List<YeuCauTuVan> allLeads = consultationRepository.findAll();
-        List<LichHenLaiThu> allTestDrives = testDriveRepository.findAll();
-        List<PhieuDatCoc> allDeposits = depositRepository.findAll();
-        List<DonHangPhuKien> allOrders = orderRepository.findAll();
-        List<YeuCauHoanCoc> allRefunds = refundRepository.findAll();
+        List<YeuCauTuVan> allLeads = consultationRepository.findAllByOrderByNgayGuiDescIdDesc();
+        List<LichHenLaiThu> allTestDrives = testDriveRepository.findAllByOrderByNgayTaoDescIdDesc();
+        List<PhieuDatCoc> allDeposits = depositRepository.findAllByOrderByNgayDatCocDescIdDesc();
+        List<DonHangPhuKien> allOrders = orderRepository.findAllByOrderByNgayDatDescIdDesc();
+        List<YeuCauHoanCoc> allRefunds = refundRepository.findAllByOrderByNgayGuiDescIdDesc();
 
         // 1. Thống kê KPI thật từ Database
         long pendingLeads = allLeads.stream().filter(l -> l.getTrangThai() == TrangThaiYeuCauTuVan.PENDING).count();
@@ -172,6 +198,11 @@ public class StaffWorkspaceController {
                     .licensePlate(b.getXeDemo() != null ? b.getXeDemo().getBienSo() : "Chưa gán xe")
                     .staffName(b.getShowroom() != null ? b.getShowroom().getTenShowroom() : "Showroom AutoHub")
                     .status(b.getTrangThai() != null ? b.getTrangThai().name() : "PENDING")
+                    .createdAt(b.getNgayTao() != null
+                            ? b.getNgayTao().atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                            : (b.getThoiGianHen() != null
+                                    ? b.getThoiGianHen().atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                                    : null))
                     .build();
             todayTimeline.add(item);
         }
@@ -197,6 +228,9 @@ public class StaffWorkspaceController {
                     .remainingSeconds(remainingSeconds)
                     .assignedVin(d.getXeDinhDanh() != null ? d.getXeDinhDanh().getSoKhungVIN() : null)
                     .status(d.getTrangThai() != null ? d.getTrangThai().name() : "PAID")
+                    .createdAt(d.getNgayDatCoc() != null
+                            ? d.getNgayDatCoc().atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                            : null)
                     .build();
             urgentDeposits.add(depDto);
         }

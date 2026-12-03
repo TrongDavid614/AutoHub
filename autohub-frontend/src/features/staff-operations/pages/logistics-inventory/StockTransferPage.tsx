@@ -15,7 +15,7 @@ import {
 import { useAdminTheme } from '@/context/AdminThemeContext';
 import { staffService } from '@/features/staff-operations/services/staff.service';
 import type { CrossBranchStock, StockTransferTicket } from '@/types/staff.types';
-import { cn } from '@/lib/utils';
+import { cn, compareNewestDesc } from '@/lib/utils';
 
 export const StockTransferPage: React.FC = () => {
   const { isDarkMode } = useAdminTheme();
@@ -76,6 +76,10 @@ export const StockTransferPage: React.FC = () => {
   }, [stocks, searchQuery]);
 
   const quickScanSkus = useMemo(() => stocks.slice(0, 3), [stocks]);
+
+  const sortedTransfers = useMemo(() => {
+    return [...transfers].sort((a, b) => compareNewestDesc(a, b, (t) => [t.createdAt]));
+  }, [transfers]);
 
   const handleOpenTransfer = (stock: CrossBranchStock) => {
     setSelectedStockForTransfer(stock);
@@ -509,14 +513,14 @@ export const StockTransferPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className={cn('divide-y', isDarkMode ? 'divide-[#3E4850]/20' : 'divide-slate-200')}>
-                  {transfers.length === 0 ? (
+                  {sortedTransfers.length === 0 ? (
                     <tr>
                       <td colSpan={7} className={cn('py-8 text-center', isDarkMode ? 'text-[#88929B]' : 'text-slate-400')}>
                         Chưa có phiếu điều chuyển kho phụ kiện nào.
                       </td>
                     </tr>
                   ) : (
-                    transfers.map((t) => (
+                    sortedTransfers.map((t) => (
                       <tr key={t.id} className={cn(isDarkMode ? 'hover:bg-[#171F33]' : 'hover:bg-slate-50')}>
                         <td className="py-3 px-4 font-mono font-bold text-cyan-500">{t.transferCode}</td>
                         <td className="py-3 px-4">

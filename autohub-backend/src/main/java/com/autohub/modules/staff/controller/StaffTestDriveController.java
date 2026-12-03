@@ -36,7 +36,7 @@ public class StaffTestDriveController {
     @GetMapping
     @Transactional(readOnly = true)
     public ResponseEntity<ApiResponse<List<StaffTestDriveDto>>> getTestDriveBookings() {
-        List<LichHenLaiThu> list = testDriveRepository.findAll();
+        List<LichHenLaiThu> list = testDriveRepository.findAllByOrderByNgayTaoDescIdDesc();
         List<StaffTestDriveDto> result = new ArrayList<>();
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
@@ -51,6 +51,11 @@ public class StaffTestDriveController {
                     .carModel(b.getPhienBanXe() != null ? b.getPhienBanXe().getTenPhienBan() : "Chưa chọn xe")
                     .phienBanId(b.getPhienBanXe() != null ? b.getPhienBanXe().getId() : null)
                     .showroomId(b.getShowroom() != null ? b.getShowroom().getId() : null)
+                    .createdAt(b.getNgayTao() != null
+                            ? b.getNgayTao().atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                            : (b.getThoiGianHen() != null
+                                    ? b.getThoiGianHen().atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                                    : null))
                     .scheduledTime(b.getThoiGianHen() != null ? b.getThoiGianHen().format(fmt) : "-")
                     .pickupLocation(b.getDiaDiemLaiThu() != null ? b.getDiaDiemLaiThu()
                             : (b.getShowroom() != null ? b.getShowroom().getTenShowroom() : "Showroom AutoHub"))

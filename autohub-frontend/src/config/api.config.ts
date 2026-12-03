@@ -64,6 +64,7 @@ export const API_CONFIG = {
       REFUNDS: '/staff/refunds',
       FLEET: '/staff/fleet',
       WORKSPACE: '/staff/workspace',
+      WORKSPACE_NOTIFICATIONS: '/staff/workspace/notifications',
       STOCKS: '/staff/stocks',
       STOCK_TRANSFERS: '/staff/stocks/transfers',
       SCHEDULES: '/staff/schedules',

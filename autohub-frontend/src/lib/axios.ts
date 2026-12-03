@@ -27,7 +27,7 @@ interface ApiErrorBody {
 }
 
 axiosClient.interceptors.response.use(
-  (response) => response.data,
+  (response) => (response.status === 304 ? null : response.data),
   async (error: AxiosError<ApiErrorBody>) => {
     const status = error.response?.status;
     const serverMessage = error.response?.data?.message;

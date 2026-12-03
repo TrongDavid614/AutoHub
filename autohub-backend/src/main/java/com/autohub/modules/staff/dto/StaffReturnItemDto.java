@@ -22,6 +22,7 @@ public class StaffReturnItemDto {
     private String desiredResolution;
     private String newTrackingNumber;
     private String reason;
+    private String createdAt;
     private String requestedAt;
     private List<String> evidenceImages;
     private String inspectionNotes;

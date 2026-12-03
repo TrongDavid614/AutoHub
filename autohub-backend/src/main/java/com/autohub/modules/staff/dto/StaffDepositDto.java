@@ -22,5 +22,6 @@ public class StaffDepositDto {
     private String assignedVin;
     private String sepayTxnRef;
     private String status;
+    private String createdAt;
 }
 
