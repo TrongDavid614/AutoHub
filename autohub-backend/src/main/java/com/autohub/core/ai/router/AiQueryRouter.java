@@ -2,6 +2,7 @@ package com.autohub.core.ai.router;
 
 import com.autohub.core.accessory.entity.PhuKien;
 import com.autohub.core.accessory.repository.PhuKienRepository;
+import com.autohub.core.ai.dto.AiChatRequest;
 import com.autohub.core.ai.dto.AiRouteDecision;
 import com.autohub.core.ai.dto.AiRouteDecision.AiIntent;
 import com.autohub.core.ai.tools.AccessoryCompatibilityTool;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
@@ -41,16 +43,16 @@ public class AiQueryRouter {
 
             <priority_rules>
             Nếu câu hỏi chứa nhiều từ khóa, ưu tiên phân loại theo thứ tự từ trên xuống dưới:
-            1. BOOK_TEST_DRIVE: Người dùng muốn đăng ký lái thử, trải nghiệm xe, hoặc cung cấp thông tin liên hệ (số điện thoại, họ tên, showroom, ngày giờ) để đặt lịch hẹn lái thử xe.
+            1. BOOK_TEST_DRIVE: Người dùng muốn đăng ký lái thử, trải nghiệm xe, hoặc cung cấp thông tin liên hệ (số điện thoại, họ tên, showroom, ngày giờ) để đặt lịch hẹn lái thử xe. KHÔNG chọn BOOK_TEST_DRIVE nếu người dùng đang đặt mua phụ kiện/đồ chơi ô tô.
             2. ROLLOUT_FEE_CALCULATION: Hỏi chi phí lăn bánh, thuế trước bạ, phí biển số, tổng tiền ra biển tại tỉnh/thành.
                - Trích xuất `province` và BẮT BUỘC chuẩn hóa tên tỉnh: "SG", "Sài Gòn", "TPHCM", "TP.HCM" -> "Hồ Chí Minh"; "HN" -> "Hà Nội"; "ĐN" -> "Đà Nẵng". Nếu không nhắc tới tỉnh nào, mặc định "Hà Nội".
                - Trích xuất tên xe vào `carKeyword` nếu có.
             3. INVENTORY_SHOWROOM_CHECK: Hỏi tồn kho, xe có sẵn giao ngay, xe lái thử, địa chỉ/tình trạng xe tại showroom.
                - Trích xuất tên xe vào `carKeyword` và tên showroom/quận vào `location` (nếu có).
-            4. DEPOSIT_POLICY_72H: Hỏi quy chế đặt cọc giữ xe 72h, hoàn tiền 100%, yêu cầu đặt cọc xe HOẶC kiểm tra chuyển khoản/thanh toán tiền cọc SePay ("tôi đã chuyển khoản", "kiểm tra thanh toán", "đã nhận được tiền cọc chưa", "kiểm tra sepay").
+            4. DEPOSIT_POLICY_72H: Hỏi quy chế đặt cọc giữ xe 72h, hoàn tiền 100%, yêu cầu đặt cọc xe HOẶC kiểm tra chuyển khoản/thanh toán tiền cọc xe SePay ("tôi đã chuyển khoản cọc", "kiểm tra thanh toán phiếu cọc DEP-...", "đã nhận được tiền cọc chưa"). Nếu là kiểm tra thanh toán đơn phụ kiện (`AH-ACC-...`) thì chọn `ACCESSORY_COMPATIBILITY`.
             5. BATTERY_WARRANTY_POLICY: Hỏi về pin xe điện, bảo hành pin, công nghệ sạc 800V SiC, tuổi thọ pin, chai pin, thuê/đổi pin.
-            6. ACCESSORY_COMPATIBILITY: Tìm hoặc muốn mua phụ kiện, dụng cụ, đồ chơi xe, bộ sạc tại nhà (Wallbox), trạm sạc, thảm lót sàn, camera hành trình, dán phim cách nhiệt, cảm biến áp suất lốp (TPMS Solar), bơm lốp, máy lọc không khí, gối tựa đầu, bộ chuyển nguồn V2L.
-            7. CAR_CONSULTATION: Hỏi thông tin dòng xe ô tô, so sánh xe, thông số kỹ thuật, giá niêm yết, tìm xe theo ngân sách, số chỗ ngồi, hoặc xếp hạng xe. KHÔNG chọn CAR_CONSULTATION nếu người dùng đang hỏi mua phụ kiện/dụng cụ ô tô.
+            6. ACCESSORY_COMPATIBILITY: Tìm, đặt mua, thêm vào giỏ hàng, giao hàng hoặc kiểm tra thanh toán đơn phụ kiện/dụng cụ/đồ chơi xe (`AH-ACC-...`), bộ sạc tại nhà (Wallbox), trạm sạc, thảm lót sàn, camera hành trình, dán phim cách nhiệt, cảm biến áp suất lốp (TPMS Solar), bơm lốp, máy lọc không khí, gối tựa đầu, bộ chuyển nguồn V2L.
+            7. CAR_CONSULTATION: Hỏi thông tin dòng xe ô tô, so sánh xe, thông số kỹ thuật, giá niêm yết, tìm xe theo ngân sách, số chỗ ngồi, hoặc xếp hạng xe. KHÔNG chọn CAR_CONSULTATION nếu người dùng đang hỏi mua hoặc đặt hàng phụ kiện/dụng cụ ô tô.
                - `sortOrder` = "PRICE_DESC" nếu có: "đắt nhất", "mắc nhất", "cao nhất", "sang nhất", "vip nhất".
                - `sortOrder` = "PRICE_ASC" nếu có: "rẻ nhất", "thấp nhất", "kinh tế nhất", "tiết kiệm nhất", "giá rẻ".
                - `sortOrder` = "ACCELERATION_ASC" nếu có: "nhanh nhất", "tăng tốc tốt nhất", "mạnh nhất".
@@ -85,12 +87,58 @@ public class AiQueryRouter {
             BẮT BUỘC chỉ trả về JSON hợp lệ khớp với schema AiRouteDecision, không giải thích thêm.
             """;
 
+    private static final Pattern FOLLOW_UP_PHONE_PATTERN = Pattern.compile("(0[0-9]{9})");
+
     public AiRouteDecision routeUserPrompt(String userPrompt) {
-        String prompt = userPrompt != null ? userPrompt.trim() : "";
-        if (prompt.isBlank()) {
+        return routeUserPrompt(AiChatRequest.builder().prompt(userPrompt).build());
+    }
+
+    public AiRouteDecision routeUserPrompt(AiChatRequest request) {
+        String rawPrompt = request != null && request.getPrompt() != null ? request.getPrompt().trim() : "";
+        if (rawPrompt.isBlank()) {
             return fallbackHeuristicRouter("");
         }
 
+        String pLower = rawPrompt.toLowerCase();
+        boolean isCarOrPolicySwitch = isExplicitCarOrPolicySwitch(pLower);
+
+        if (!isCarOrPolicySwitch && request != null) {
+            boolean hasOrderCodeContext = request.getContextAccessoryOrderCode() != null
+                    && !request.getContextAccessoryOrderCode().isBlank();
+            if (hasOrderCodeContext && (isAccessoryOrderPaymentCheck(pLower) || hasPaymentConfirmationPhrase(pLower))) {
+                log.info("[AI Router] Ngữ cảnh kiểm tra thanh toán đơn phụ kiện {} -> ACCESSORY_COMPATIBILITY",
+                        request.getContextAccessoryOrderCode());
+                return new AiRouteDecision(
+                        AiIntent.ACCESSORY_COMPATIBILITY,
+                        null, null, null, null, null,
+                        null, rawPrompt, "DEFAULT", 0.99);
+            }
+
+            boolean hasAccessoryContext = Boolean.TRUE.equals(request.getAwaitingAccessoryOrder())
+                    || (request.getContextAccessoryName() != null && !request.getContextAccessoryName().isBlank())
+                    || request.getContextAccessoryId() != null;
+
+            if (Boolean.TRUE.equals(request.getAwaitingAccessoryOrder())
+                    && hasAccessoryFollowUpSignal(rawPrompt, pLower)) {
+                log.info("[AI Router] Đang chờ thông tin đặt phụ kiện '{}' -> ACCESSORY_COMPATIBILITY",
+                        request.getContextAccessoryName());
+                return new AiRouteDecision(
+                        AiIntent.ACCESSORY_COMPATIBILITY,
+                        null, null, null, null, null,
+                        null, rawPrompt, "DEFAULT", 0.99);
+            }
+
+            if (hasAccessoryContext && (hasAccessoryFollowUpSignal(rawPrompt, pLower) || isAccessoryQuery(rawPrompt))) {
+                log.info("[AI Router] Ngữ cảnh phụ kiện '{}' kết hợp tín hiệu đặt/mua -> ACCESSORY_COMPATIBILITY",
+                        request.getContextAccessoryName());
+                return new AiRouteDecision(
+                        AiIntent.ACCESSORY_COMPATIBILITY,
+                        null, null, null, null, null,
+                        null, rawPrompt, "DEFAULT", 0.98);
+            }
+        }
+
+        String prompt = rawPrompt;
         try {
             log.info("[AI Router] Phân tích ngữ nghĩa qua Spring AI Structured Output: {}", prompt);
             AiRouteDecision decision = plainChatClient.prompt()
@@ -100,9 +148,19 @@ public class AiQueryRouter {
                     .entity(AiRouteDecision.class);
 
             if (decision != null && decision.intent() != null) {
+                boolean hasTestDriveKeyword = pLower.contains("lái thử") || pLower.contains("chạy thử") || pLower.contains("test drive");
+                if (isAccessoryOrderPaymentCheck(pLower)) {
+                    log.info("[AI Router] Phát hiện kiểm tra thanh toán/đơn hàng phụ kiện -> chuyển hướng sang ACCESSORY_COMPATIBILITY");
+                    return new AiRouteDecision(
+                            AiIntent.ACCESSORY_COMPATIBILITY,
+                            null, null, null, null, null,
+                            null, prompt, "DEFAULT", 0.99);
+                }
                 if ((decision.intent() == AiIntent.CAR_CONSULTATION
                         || decision.intent() == AiIntent.GENERAL_CONVERSATION
-                        || decision.intent() == AiIntent.GENERAL_GREETING)
+                        || decision.intent() == AiIntent.GENERAL_GREETING
+                        || (decision.intent() == AiIntent.BOOK_TEST_DRIVE && !hasTestDriveKeyword)
+                        || (decision.intent() == AiIntent.DEPOSIT_POLICY_72H && !pLower.contains("cọc") && !pLower.contains("dep-")))
                         && isAccessoryQuery(prompt)) {
                     log.info("[AI Router] Phát hiện từ khóa/sản phẩm phụ kiện thực tế trong prompt -> chuyển hướng sang ACCESSORY_COMPATIBILITY");
                     return new AiRouteDecision(
@@ -145,9 +203,10 @@ public class AiQueryRouter {
                     null, prompt, "DEFAULT", 0.98);
         }
 
-        // 3. Kiểm tra Lăn Bánh / Thuế Trước Bạ
-        if (pLower.contains("lăn bánh") || pLower.contains("thuế") || pLower.contains("chi phí") ||
-                pLower.contains("trước bạ") || pLower.contains("ra biển") || pLower.contains("tổng tiền")) {
+        // 3. Kiểm tra Lăn Bánh / Thuế Trước Bạ (trừ trường hợp đang hỏi phụ kiện)
+        if (!isAccessoryQuery(prompt) && !isAccessoryOrderPaymentCheck(pLower)
+                && (pLower.contains("lăn bánh") || pLower.contains("thuế") || pLower.contains("chi phí") ||
+                pLower.contains("trước bạ") || pLower.contains("ra biển") || pLower.contains("tổng tiền"))) {
             String province = "Hà Nội";
             if (pLower.contains("hồ chí minh") || pLower.contains("tp.hcm") || pLower.contains("sài gòn")
                     || pLower.contains("hcm")) {
@@ -166,7 +225,17 @@ public class AiQueryRouter {
                     province, prompt, "DEFAULT", 0.95);
         }
 
-        // 4.0. Kiểm tra Thanh toán / Chuyển khoản SePay / Đối soát cọc xe (Ưu tiên cao nhất cho thanh toán)
+        // 4.0a. Kiểm tra Thanh toán / Đặt hàng Phụ kiện (AH-ACC-..., đơn phụ kiện, hoặc từ khóa phụ kiện + SePay/COD)
+        boolean hasTestDriveKeyword = pLower.contains("lái thử") || pLower.contains("chạy thử") || pLower.contains("test drive");
+        if (isAccessoryOrderPaymentCheck(pLower)
+                || (!hasTestDriveKeyword && !pLower.contains("cọc") && !pLower.contains("dep-") && isAccessoryQuery(prompt))) {
+            return new AiRouteDecision(
+                    AiIntent.ACCESSORY_COMPATIBILITY,
+                    null, null, null, null, null,
+                    null, prompt, "DEFAULT", 0.98);
+        }
+
+        // 4.0b. Kiểm tra Thanh toán / Chuyển khoản SePay / Đối soát cọc xe
         if (pLower.contains("đã chuyển khoản") || pLower.contains("chuyển khoản") || pLower.contains("đã ck")
                 || pLower.contains("vừa ck") || pLower.contains("vừa chuyển khoản") || pLower.contains("kiểm tra thanh toán")
                 || pLower.contains("thanh toán cọc") || pLower.contains("kiểm tra cọc") || pLower.contains("kiểm tra tiền cọc")
@@ -181,12 +250,12 @@ public class AiQueryRouter {
 
         // 4.1. Kiểm tra Ý định Đăng Ký Lái Thử Xe (Ưu tiên cao)
         // Nhận diện khi câu hỏi có từ khóa lái thử HOẶC khách hàng cung cấp số điện
-        // thoại (10 chữ số)
+        // thoại (10 chữ số) mà không phải đặt hàng phụ kiện
         String digitsOnly = pLower.replaceAll("[^0-9]", "");
         boolean hasPhone = pLower.matches(".*(0[35789][0-9]{8}|0[0-9]{9}).*")
                 || digitsOnly.matches(".*0[35789][0-9]{8}.*")
                 || digitsOnly.matches(".*0[0-9]{9}.*");
-        if (pLower.contains("lái thử") || pLower.contains("chạy thử") || pLower.contains("test drive") || hasPhone) {
+        if (hasTestDriveKeyword || hasPhone) {
             String targetCar = extractVehicleName(pLower);
             return new AiRouteDecision(
                     AiIntent.BOOK_TEST_DRIVE,
@@ -354,6 +423,9 @@ public class AiQueryRouter {
 
         boolean hasExplicitAccessoryKeyword = pLower.contains("phụ kiện") || pLower.contains("dụng cụ")
                 || pLower.contains("phụ tùng") || pLower.contains("đồ chơi")
+                || pLower.contains("giỏ hàng") || pLower.contains("vào giỏ")
+                || pLower.contains("đơn phụ kiện") || pLower.contains("đơn hàng phụ kiện")
+                || pLower.contains("ah-acc") || pLower.contains("ahacc")
                 || pLower.contains("wallbox") || pLower.contains("thảm")
                 || pLower.contains("camera") || pLower.contains("dán phim") || pLower.contains("phim cách nhiệt")
                 || pLower.contains("bơm lốp") || pLower.contains("cảm biến") || pLower.contains("áp suất lốp")
@@ -400,5 +472,72 @@ public class AiQueryRouter {
             }
         }
         return false;
+    }
+
+    private boolean isAccessoryOrderPaymentCheck(String pLower) {
+        if (pLower == null || pLower.isBlank()) {
+            return false;
+        }
+        boolean isDeposit = pLower.contains("cọc") || pLower.contains("dep-");
+        if (isDeposit) {
+            return false;
+        }
+        return pLower.contains("ah-acc")
+                || pLower.contains("ahacc")
+                || pLower.contains("acc-")
+                || pLower.contains("đơn phụ kiện")
+                || pLower.contains("đơn hàng phụ kiện")
+                || ((pLower.contains("thanh toán") || pLower.contains("chuyển khoản") || pLower.contains("trạng thái đơn")
+                        || pLower.contains("kiểm tra đơn")) && pLower.contains("đơn hàng"));
+    }
+
+    private boolean isExplicitCarOrPolicySwitch(String pLower) {
+        return pLower.contains("lái thử")
+                || pLower.contains("chạy thử")
+                || pLower.contains("test drive")
+                || pLower.contains("đặt cọc")
+                || pLower.contains("cọc xe")
+                || pLower.contains("dep-")
+                || pLower.contains("giữ xe")
+                || pLower.contains("giữ chỗ")
+                || pLower.contains("lăn bánh")
+                || pLower.contains("thuế trước bạ")
+                || pLower.contains("bảo hành pin")
+                || pLower.contains("800v")
+                || pLower.contains("showroom")
+                || pLower.contains("mua xe")
+                || pLower.contains("tìm xe")
+                || pLower.contains("bảng giá")
+                || pLower.contains("tư vấn xe")
+                || pLower.contains("xe điện")
+                || pLower.contains("ô tô");
+    }
+
+    private boolean hasAccessoryFollowUpSignal(String prompt, String pLower) {
+        return FOLLOW_UP_PHONE_PATTERN.matcher(prompt.replaceAll("\\s+", "")).find()
+                || pLower.contains("chuyển khoản")
+                || pLower.contains("sepay")
+                || pLower.contains("vnpay")
+                || pLower.contains("cod")
+                || pLower.contains("tiền mặt")
+                || pLower.contains("vietqr")
+                || pLower.contains("địa chỉ")
+                || pLower.contains("tôi ở")
+                || pLower.contains("mình ở")
+                || pLower.contains("giao về")
+                || pLower.contains("giao tới")
+                || pLower.contains("đặt ")
+                || pLower.contains("xác nhận");
+    }
+
+    private boolean hasPaymentConfirmationPhrase(String pLower) {
+        return pLower.contains("đã chuyển khoản")
+                || pLower.contains("vừa chuyển khoản")
+                || pLower.contains("đã ck")
+                || pLower.contains("vừa ck")
+                || pLower.contains("kiểm tra thanh toán")
+                || pLower.contains("check thanh toán")
+                || pLower.contains("xác nhận thanh toán")
+                || pLower.contains("thanh toán thành công chưa");
     }
 }
