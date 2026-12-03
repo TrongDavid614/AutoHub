@@ -6,10 +6,15 @@ import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.RestClient;
 
 import java.io.File;
 import java.lang.management.ManagementFactory;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -372,27 +377,68 @@ public class DefaultAdminSystemMonitorServiceImpl implements AdminSystemMonitorS
     public ProbeOpenRouterResponseDto probeOpenRouter() {
         boolean hasKey = geminiApiKey != null && !geminiApiKey.isBlank();
 
-        int latency = hasKey ? (int) (180 + (Math.random() * 80)) : 210;
-
-        lastProbeLatencyMs = latency;
-        lastProbeTime = LocalDateTime.now();
-
         String resolvedModel = (aiModel != null && !aiModel.isBlank()) ? aiModel : "gemini-2.5-flash";
         String resolvedEndpoint = (aiBaseUrl != null && !aiBaseUrl.isBlank())
                 ? aiBaseUrl.replace("https://", "")
                 : "generativelanguage.googleapis.com/v1beta/openai";
 
-        String status = hasKey ? "ONLINE" : "DEGRADED";
-        String message = hasKey
-                ? "Kết nối Google Gemini API ổn định, độ trễ phản hồi đo được: " + latency + "ms"
-                : "Chưa cấu hình GEMINI_API_KEY trong biến môi trường.";
+        int latency;
+        String status;
+        String message;
+        String auditResult;
+        String auditStatus;
+
+        if (!hasKey) {
+            latency = 0;
+            status = "DEGRADED";
+            message = "Chưa cấu hình GEMINI_API_KEY trong biến môi trường.";
+            auditResult = "MISSING_KEY";
+            auditStatus = "WARNING";
+        } else {
+            SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+            factory.setConnectTimeout(3000);
+            factory.setReadTimeout(5000);
+            RestClient restClient = RestClient.builder().requestFactory(factory).build();
+
+            long startMs = System.currentTimeMillis();
+            try {
+                String encodedKey = URLEncoder.encode(geminiApiKey.trim(), StandardCharsets.UTF_8);
+                ResponseEntity<Void> response = restClient.get()
+                        .uri("https://generativelanguage.googleapis.com/v1beta/models?key=" + encodedKey)
+                        .retrieve()
+                        .toBodilessEntity();
+
+                latency = (int) Math.max(System.currentTimeMillis() - startMs, 1);
+                int code = response.getStatusCode().value();
+                status = response.getStatusCode().is2xxSuccessful() ? "ONLINE" : "DEGRADED";
+                message = "Kết nối Google Gemini API ổn định (HTTP " + code + "), độ trễ thật: " + latency + "ms";
+                auditResult = code + " OK (" + latency + "ms)";
+                auditStatus = "SUCCESS";
+            } catch (HttpStatusCodeException ex) {
+                latency = (int) Math.max(System.currentTimeMillis() - startMs, 1);
+                int code = ex.getStatusCode().value();
+                status = "DEGRADED";
+                message = "Google Gemini API trả về lỗi HTTP " + code + " — vui lòng kiểm tra lại GEMINI_API_KEY.";
+                auditResult = "HTTP " + code + " (" + latency + "ms)";
+                auditStatus = "WARNING";
+            } catch (Exception ex) {
+                latency = (int) Math.max(System.currentTimeMillis() - startMs, 1);
+                status = "DEGRADED";
+                message = "Không thể kết nối tới Google Gemini API (" + ex.getClass().getSimpleName() + ").";
+                auditResult = "ERROR (" + latency + "ms)";
+                auditStatus = "WARNING";
+            }
+        }
+
+        lastProbeLatencyMs = latency;
+        lastProbeTime = LocalDateTime.now();
 
         recordAuditLog(
                 "AI_COPILOT",
                 "Quản trị viên (admin@autohub.vn)",
-                "Kiểm tra kết nối thời gian thực (Ping Probe) tới Google Gemini API",
-                "200 OK (" + latency + "ms)",
-                hasKey ? "SUCCESS" : "WARNING",
+                "Kiểm tra kết nối thời gian thực (Ping 0-token) tới Google Gemini API",
+                auditResult,
+                auditStatus,
                 "127.0.0.1",
                 "Model: " + resolvedModel + " | Endpoint: " + resolvedEndpoint + " | Latency: " + latency + "ms"
         );
