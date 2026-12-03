@@ -13,10 +13,10 @@ public interface AdminStaffScheduleService {
     void deleteSchedule(Long id);
     AdminShiftWorkSummaryDto getShiftWorkSummary(Long scheduleId);
     AutoScheduleResultDto autoSchedule(AutoScheduleRequest request);
-    List<ShiftSwapRequestDto> getSwapRequests();
+    List<ShiftSwapRequestDto> getSwapRequests(Long showroomId);
     ShiftSwapRequestDto createSwapRequest(CreateSwapRequestDto request);
-    ShiftSwapRequestDto approveSwapRequest(String id);
-    ShiftSwapRequestDto rejectSwapRequest(String id);
+    ShiftSwapRequestDto approveSwapRequest(String id, String adminEmail);
+    ShiftSwapRequestDto rejectSwapRequest(String id, String adminEmail);
     byte[] exportSchedulesCsv(Long showroomId, LocalDate startDate, LocalDate endDate);
 }
 

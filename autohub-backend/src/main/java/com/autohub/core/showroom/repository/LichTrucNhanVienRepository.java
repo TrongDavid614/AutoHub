@@ -21,6 +21,7 @@ public interface LichTrucNhanVienRepository extends JpaRepository<LichTrucNhanVi
     List<LichTrucNhanVien> findByNhanVienIdAndNgayTrucBetweenOrderByNgayTrucAsc(Long nhanVienId, LocalDate start, LocalDate end);
 
     List<LichTrucNhanVien> findByShowroomIdAndNgayTrucGreaterThanEqualOrderByNgayTrucAsc(Long showroomId, LocalDate fromDate);
+    List<LichTrucNhanVien> findByNhanVienIdAndNgayTrucGreaterThanEqualOrderByNgayTrucAsc(Long nhanVienId, LocalDate fromDate);
     List<LichTrucNhanVien> findByNgayTrucGreaterThanEqualOrderByNgayTrucAsc(LocalDate fromDate);
 
     List<LichTrucNhanVien> findByShowroomIdOrderByNgayTrucDescIdDesc(Long showroomId);

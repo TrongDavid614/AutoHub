@@ -366,6 +366,55 @@ export interface StaffWeeklyScheduleResponse {
   availablePastWeekStarts: string[];
 }
 
+export interface StaffSwapRequestItem {
+  id: string;
+  numericId?: number;
+  showroomId?: number | null;
+  showroomName?: string;
+  requesterId?: number;
+  requesterName: string;
+  requesterCode: string;
+  requesterScheduleId?: number | null;
+  currentDate: string;
+  currentShift: string;
+  targetStaffId?: number;
+  targetStaffName: string;
+  targetStaffCode: string;
+  targetScheduleId?: number | null;
+  targetDate: string;
+  targetShift: string;
+  swapMode?: 'SWAP_TWO_WAY' | 'TRANSFER_ONE_WAY' | string;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  createdAt?: string;
+  decidedAt?: string | null;
+}
+
+export interface StaffColleagueSwapOption {
+  id: number;
+  staffCode: string;
+  fullName: string;
+  phone?: string;
+  swappableShifts: StaffShiftCard[];
+  occupiedDates: string[];
+}
+
+export interface StaffSwapOptionsResponse {
+  showroomId: number | null;
+  showroomName: string;
+  mySwappableShifts: StaffShiftCard[];
+  myOccupiedDates: string[];
+  colleagues: StaffColleagueSwapOption[];
+  mySwapRequests: StaffSwapRequestItem[];
+}
+
+export interface StaffCreateSwapPayload {
+  requesterScheduleId: number;
+  targetStaffId: number;
+  targetScheduleId?: number | null;
+  reason: string;
+}
+
 export interface StaffAiReplySuggestionDto {
   consultationId: number;
   customerName: string;

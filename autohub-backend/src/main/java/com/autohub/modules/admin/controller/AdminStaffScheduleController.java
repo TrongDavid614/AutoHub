@@ -11,6 +11,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -88,8 +89,10 @@ public class AdminStaffScheduleController {
     }
 
     @GetMapping("/swap-requests")
-    public ResponseEntity<ApiResponse<List<ShiftSwapRequestDto>>> getSwapRequests() {
-        List<ShiftSwapRequestDto> list = adminStaffScheduleService.getSwapRequests();
+    public ResponseEntity<ApiResponse<List<ShiftSwapRequestDto>>> getSwapRequests(
+            @RequestParam(required = false) Long showroomId
+    ) {
+        List<ShiftSwapRequestDto> list = adminStaffScheduleService.getSwapRequests(showroomId);
         return ResponseEntity.ok(ApiResponse.ok(list, "Tải danh sách yêu cầu đổi ca thành công"));
     }
 
@@ -102,14 +105,22 @@ public class AdminStaffScheduleController {
     }
 
     @PutMapping("/swap-requests/{id}/approve")
-    public ResponseEntity<ApiResponse<ShiftSwapRequestDto>> approveSwapRequest(@PathVariable String id) {
-        ShiftSwapRequestDto approved = adminStaffScheduleService.approveSwapRequest(id);
+    public ResponseEntity<ApiResponse<ShiftSwapRequestDto>> approveSwapRequest(
+            @PathVariable String id,
+            Authentication authentication
+    ) {
+        String adminEmail = authentication != null ? authentication.getName() : null;
+        ShiftSwapRequestDto approved = adminStaffScheduleService.approveSwapRequest(id, adminEmail);
         return ResponseEntity.ok(ApiResponse.ok(approved, "Phê duyệt đổi ca thành công"));
     }
 
     @PutMapping("/swap-requests/{id}/reject")
-    public ResponseEntity<ApiResponse<ShiftSwapRequestDto>> rejectSwapRequest(@PathVariable String id) {
-        ShiftSwapRequestDto rejected = adminStaffScheduleService.rejectSwapRequest(id);
+    public ResponseEntity<ApiResponse<ShiftSwapRequestDto>> rejectSwapRequest(
+            @PathVariable String id,
+            Authentication authentication
+    ) {
+        String adminEmail = authentication != null ? authentication.getName() : null;
+        ShiftSwapRequestDto rejected = adminStaffScheduleService.rejectSwapRequest(id, adminEmail);
         return ResponseEntity.ok(ApiResponse.ok(rejected, "Từ chối yêu cầu đổi ca thành công"));
     }
 

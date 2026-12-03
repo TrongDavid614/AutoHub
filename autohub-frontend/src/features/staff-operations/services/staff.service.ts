@@ -16,6 +16,9 @@ import type {
   StaffScheduleItem,
   StaffShiftCard,
   StaffWeeklyScheduleResponse,
+  StaffSwapOptionsResponse,
+  StaffSwapRequestItem,
+  StaffCreateSwapPayload,
   StaffTestDriveBooking,
   StaffAiReplySuggestionDto,
   StockTransferTicket,
@@ -352,5 +355,16 @@ export const staffService = {
       workNote: workNote || '',
     });
     return res as unknown as ApiResponse<StaffShiftCard>;
+  },
+
+  async getSwapOptions(): Promise<StaffSwapOptionsResponse> {
+    const res = await axiosClient.get<ApiResponse<StaffSwapOptionsResponse>>(ENDPOINTS.SCHEDULES_SWAP_OPTIONS);
+    const apiRes = res as unknown as ApiResponse<StaffSwapOptionsResponse>;
+    return apiRes.data;
+  },
+
+  async createSwapRequest(payload: StaffCreateSwapPayload): Promise<ApiResponse<StaffSwapRequestItem>> {
+    const res = await axiosClient.post<ApiResponse<StaffSwapRequestItem>>(ENDPOINTS.SCHEDULES_SWAP_REQUESTS, payload);
+    return res as unknown as ApiResponse<StaffSwapRequestItem>;
   },
 };
