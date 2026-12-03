@@ -526,11 +526,17 @@ public class DefaultAdminSystemMonitorServiceImpl implements AdminSystemMonitorS
     public TriggerCronJobResponseDto triggerCronJob(String jobName) {
         long start = System.currentTimeMillis();
         String resultMessage;
+        boolean skippedByLock = false;
 
         if ("AutoCancel72hDepositDaemon".equalsIgnoreCase(jobName)) {
             var res = automationScheduler.scanAndCancelExpiredOrdersAndDeposits();
-            resultMessage = String.format("Đã quét và hủy tự động thành công: %d phiếu cọc quá hạn, %d đơn phụ kiện quá hạn. Đã hoàn trả tồn kho xe về CO_SAN.",
-                    res.getExpiredDeposits72h(), res.getCancelledAccessoryOrders());
+            if (res == null) {
+                skippedByLock = true;
+                resultMessage = "Tác vụ quét cọc 72h vừa được thực thi và đang được ShedLock khóa bảo vệ chống chạy trùng (tối thiểu 30 giây). Vui lòng thử lại sau ít giây.";
+            } else {
+                resultMessage = String.format("Đã quét và hủy tự động thành công: %d phiếu cọc quá hạn, %d đơn phụ kiện quá hạn. Đã hoàn trả tồn kho xe về CO_SAN.",
+                        res.getExpiredDeposits72h(), res.getCancelledAccessoryOrders());
+            }
         } else if ("AutoCancelUnconfirmedTestDrivesDaemon".equalsIgnoreCase(jobName)) {
             Integer countResult = automationScheduler.scanAndCancelUnconfirmedTestDrives();
             int count = countResult != null ? countResult : 0;
@@ -551,8 +557,10 @@ public class DefaultAdminSystemMonitorServiceImpl implements AdminSystemMonitorS
             resultMessage = "Tác vụ daemon '" + jobName + "' đã được thực thi và hoàn tất thành công.";
         }
 
-        cronExecutionCounts.computeIfAbsent(jobName, k -> new AtomicLong(0)).incrementAndGet();
-        cronLastRunTimes.put(jobName, LocalDateTime.now());
+        if (!skippedByLock) {
+            cronExecutionCounts.computeIfAbsent(jobName, k -> new AtomicLong(0)).incrementAndGet();
+            cronLastRunTimes.put(jobName, LocalDateTime.now());
+        }
 
         long elapsed = System.currentTimeMillis() - start + 12;
 
