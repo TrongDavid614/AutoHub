@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, CheckCheck, Clock, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -84,6 +84,30 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
   ariaLabel = 'Thông báo nhiệm vụ',
 }) => {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleMouseDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        onClose();
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     if (items.length === 0) return;
@@ -96,7 +120,7 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
   const hasUnseenItems = items.some((item) => !seenIds.has(item.id));
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <button
         type="button"
         onClick={onToggle}
@@ -106,6 +130,7 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
         )}
         title={title}
         aria-label={ariaLabel}
+        aria-expanded={isOpen}
       >
         <Bell className={cn('w-4 h-4', hasNewAlert && 'animate-bounce text-[var(--accent)]')} />
         {count > 0 && (
