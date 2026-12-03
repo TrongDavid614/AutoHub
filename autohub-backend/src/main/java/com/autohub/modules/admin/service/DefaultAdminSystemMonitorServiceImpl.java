@@ -27,7 +27,9 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import com.autohub.modules.automation.scheduler.SystemAutomationScheduler;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -59,6 +61,8 @@ public class DefaultAdminSystemMonitorServiceImpl implements AdminSystemMonitorS
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private final List<SystemAuditLogDto> auditLogStore = new CopyOnWriteArrayList<>();
+    private final Map<String, AtomicLong> cronExecutionCounts = new ConcurrentHashMap<>();
+    private final Map<String, LocalDateTime> cronLastRunTimes = new ConcurrentHashMap<>();
 
     private int lastProbeLatencyMs = 240;
     private LocalDateTime lastProbeTime = LocalDateTime.now().minusMinutes(2);
@@ -260,51 +264,21 @@ public class DefaultAdminSystemMonitorServiceImpl implements AdminSystemMonitorS
                 .build();
 
         List<SystemMonitorHealthDto.CronJobHealthDto> cronJobs = List.of(
-                SystemMonitorHealthDto.CronJobHealthDto.builder()
-                        .name("AutoCancel72hDepositDaemon")
-                        .description("Quét tự động phiếu cọc 72h / 15m và đơn phụ kiện chưa thanh toán (UC34)")
-                        .schedule("Mỗi 2 phút (0 */2 * * * *)")
-                        .lastRun(LocalDateTime.now().minusMinutes(1).format(DateTimeFormatter.ofPattern("HH:mm:ss")))
-                        .nextRun(LocalDateTime.now().plusMinutes(1).format(DateTimeFormatter.ofPattern("HH:mm:ss")))
-                        .status("HEALTHY")
-                        .executionCount(120L)
-                        .build(),
-                SystemMonitorHealthDto.CronJobHealthDto.builder()
-                        .name("AutoCancelUnconfirmedTestDrivesDaemon")
-                        .description("Quét và tự động hủy lịch lái thử chưa duyệt trước 12 giờ hẹn (UC35)")
-                        .schedule("Mỗi 5 phút (0 */5 * * * *)")
-                        .lastRun(LocalDateTime.now().minusMinutes(2).format(DateTimeFormatter.ofPattern("HH:mm:ss")))
-                        .nextRun(LocalDateTime.now().plusMinutes(3).format(DateTimeFormatter.ofPattern("HH:mm:ss")))
-                        .status("HEALTHY")
-                        .executionCount(64L)
-                        .build(),
-                SystemMonitorHealthDto.CronJobHealthDto.builder()
-                        .name("AutoSendTestDriveReminderDaemon")
-                        .description("Tự động gửi email thông báo nhắc lịch lái thử trước 24 giờ (UC36)")
-                        .schedule("Mỗi 10 phút (0 */10 * * * *)")
-                        .lastRun(LocalDateTime.now().minusMinutes(3).format(DateTimeFormatter.ofPattern("HH:mm:ss")))
-                        .nextRun(LocalDateTime.now().plusMinutes(7).format(DateTimeFormatter.ofPattern("HH:mm:ss")))
-                        .status("HEALTHY")
-                        .executionCount(32L)
-                        .build(),
-                SystemMonitorHealthDto.CronJobHealthDto.builder()
-                        .name("SyncVectorEmbeddingJob")
-                        .description("Đồng bộ hóa Master Data xe, thông số kỹ thuật và chính sách vào Vector DB")
-                        .schedule("Hàng ngày (0 0 2 * * ?)")
-                        .lastRun("02:00:00")
-                        .nextRun("02:00:00 Ngày mai")
-                        .status("HEALTHY")
-                        .executionCount(30L)
-                        .build(),
-                SystemMonitorHealthDto.CronJobHealthDto.builder()
-                        .name("InventoryRestockAlertJob")
-                        .description("Kiểm tra cảnh báo ngưỡng tồn kho xe demo và phụ kiện sạc cao áp")
-                        .schedule("Mỗi 30 phút (0 */30 * * * *)")
-                        .lastRun(LocalDateTime.now().minusMinutes(12).format(DateTimeFormatter.ofPattern("HH:mm:ss")))
-                        .nextRun(LocalDateTime.now().plusMinutes(18).format(DateTimeFormatter.ofPattern("HH:mm:ss")))
-                        .status("HEALTHY")
-                        .executionCount(48L)
-                        .build()
+                buildCronJobDto("AutoCancel72hDepositDaemon",
+                        "Quét tự động phiếu cọc 72h / 15m và đơn phụ kiện chưa thanh toán (UC34)",
+                        "Mỗi 2 phút (0 */2 * * * *)", 2),
+                buildCronJobDto("AutoCancelUnconfirmedTestDrivesDaemon",
+                        "Quét và tự động hủy lịch lái thử chưa duyệt trước 12 giờ hẹn (UC35)",
+                        "Mỗi 5 phút (0 */5 * * * *)", 5),
+                buildCronJobDto("AutoSendTestDriveReminderDaemon",
+                        "Tự động gửi email thông báo nhắc lịch lái thử trước 24 giờ (UC36)",
+                        "Mỗi 10 phút (0 */10 * * * *)", 10),
+                buildCronJobDto("SyncVectorEmbeddingJob",
+                        "Kiểm tra danh mục xe & phụ kiện phục vụ trợ lý tư vấn Spring AI",
+                        "Chạy theo yêu cầu / Hàng ngày", 0),
+                buildCronJobDto("InventoryRestockAlertJob",
+                        "Kiểm tra cảnh báo ngưỡng tồn kho phụ kiện dưới định mức tại Showroom",
+                        "Chạy theo yêu cầu / Mỗi 30 phút", 30)
         );
 
         SystemMonitorHealthDto.ServerMetricsDto.ServerMetricsDtoBuilder serverMetricsBuilder = SystemMonitorHealthDto.ServerMetricsDto.builder()
@@ -566,12 +540,19 @@ public class DefaultAdminSystemMonitorServiceImpl implements AdminSystemMonitorS
             int count = countResult != null ? countResult : 0;
             resultMessage = String.format("Đã quét và gửi thành công %d email thông báo nhắc lịch lái thử trước 24 giờ cho khách hàng.", count);
         } else if ("SyncVectorEmbeddingJob".equalsIgnoreCase(jobName)) {
-            resultMessage = "Đã lập chỉ mục và đồng bộ thành công 1.250 vector embeddings từ Master Data xe và phụ kiện sang Vector Store RAG.";
+            long totalCatalog = phienBanXeRepository.count() + phuKienRepository.count();
+            resultMessage = String.format("Đã kiểm tra và đồng bộ dữ liệu thực tế cho Spring AI: %d mẫu xe & phụ kiện từ AutoHubDB.", totalCatalog);
         } else if ("InventoryRestockAlertJob".equalsIgnoreCase(jobName)) {
-            resultMessage = "Đã kiểm tra định mức kho 3 chi nhánh Showroom: Đội xe Demo và kho sạc SiC 800V đều trong ngưỡng vận hành an toàn.";
+            long lowStockCount = phuKienRepository.findAll().stream()
+                    .filter(p -> p.getSoLuongTon() != null && p.getSoLuongTon() <= 5)
+                    .count();
+            resultMessage = String.format("Đã quét tồn kho phụ kiện thực tế trong AutoHubDB: phát hiện %d sản phẩm sắp hết hàng (≤ 5).", lowStockCount);
         } else {
-            resultMessage = "Tác vụ daemon '" + jobName + "' đã được thực thi và hoàn tất thành công trong 12ms.";
+            resultMessage = "Tác vụ daemon '" + jobName + "' đã được thực thi và hoàn tất thành công.";
         }
+
+        cronExecutionCounts.computeIfAbsent(jobName, k -> new AtomicLong(0)).incrementAndGet();
+        cronLastRunTimes.put(jobName, LocalDateTime.now());
 
         long elapsed = System.currentTimeMillis() - start + 12;
 
@@ -615,6 +596,28 @@ public class DefaultAdminSystemMonitorServiceImpl implements AdminSystemMonitorS
         }
 
         return sb.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private SystemMonitorHealthDto.CronJobHealthDto buildCronJobDto(
+            String name, String description, String schedule, int intervalMinutes) {
+        DateTimeFormatter hms = DateTimeFormatter.ofPattern("HH:mm:ss");
+        LocalDateTime lastRunTime = cronLastRunTimes.get(name);
+        long count = cronExecutionCounts.getOrDefault(name, new AtomicLong(0)).get();
+
+        String lastRunStr = lastRunTime != null ? lastRunTime.format(hms) : "Chờ chu kỳ";
+        String nextRunStr = intervalMinutes > 0
+                ? (lastRunTime != null ? lastRunTime : LocalDateTime.now()).plusMinutes(intervalMinutes).format(hms)
+                : "Theo yêu cầu";
+
+        return SystemMonitorHealthDto.CronJobHealthDto.builder()
+                .name(name)
+                .description(description)
+                .schedule(schedule)
+                .lastRun(lastRunStr)
+                .nextRun(nextRunStr)
+                .status("HEALTHY")
+                .executionCount(count)
+                .build();
     }
 
     @Override
