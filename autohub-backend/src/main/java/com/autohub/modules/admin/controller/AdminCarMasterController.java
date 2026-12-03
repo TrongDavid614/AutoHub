@@ -318,23 +318,18 @@ public class AdminCarMasterController {
                 .filter(c -> !c.isDeleted() && c.isDangHoatDong())
                 .toList();
 
-        // Simulate Vector Embedding calculation for AI Assistant Knowledge Retrieval
-        try {
-            Thread.sleep(18);
-        } catch (InterruptedException ignored) {}
-
         long duration = System.currentTimeMillis() - startTime;
-        lastVectorLatencyMs = (int) Math.max(duration, 18);
+        lastVectorLatencyMs = (int) Math.max(duration, 1);
         lastVectorSyncedAt = LocalDateTime.now();
 
         VectorSyncResponse res = VectorSyncResponse.builder()
                 .totalSynced(activeCars.size())
                 .latencyMs(lastVectorLatencyMs)
                 .syncedAt(lastVectorSyncedAt)
-                .message("Đã làm mới dữ liệu và đồng bộ 4 Tools Spring AI trên AutoHubDB (dbo.phien_ban_xe, dbo.ton_kho_xe, dbo.bieu_phi_lan_banh, dbo.phu_kien) trong " + lastVectorLatencyMs + "ms. Trợ lý AI sẵn sàng phục vụ thời gian thực!")
+                .message("Đã kiểm tra dữ liệu thực tế (" + activeCars.size() + " phiên bản xe khả dụng) và 4 Tools Spring AI trên AutoHubDB (dbo.phien_ban_xe, dbo.ton_kho_xe, dbo.bieu_phi_lan_banh, dbo.phu_kien) trong " + lastVectorLatencyMs + "ms. Trợ lý AI sẵn sàng phục vụ thời gian thực!")
                 .build();
 
-        return ResponseEntity.ok(ApiResponse.ok(res, "Đồng bộ chỉ mục dữ liệu Spring AI thành công"));
+        return ResponseEntity.ok(ApiResponse.ok(res, "Kiểm tra dữ liệu Spring AI thành công"));
     }
 
     @GetMapping("/brands-and-models")
