@@ -19,18 +19,22 @@ public class AdminStaffScheduleDto {
     private String staffCode;
     private String staffPhone;
     private String staffAvatar;
-    private String role; // SUPERVISOR, SALES, TEST_DRIVE, WAREHOUSE
-    private String roleLabel;
+    private String role; // SALES
+    private String roleLabel; // Tư Vấn Bán Hàng
     private Long showroomId;
     private String showroomName;
     private LocalDate ngayTruc;
     private Integer dayOfWeek; // 0=Thứ 2, ..., 6=Chủ nhật
-    private String dateString; // "27/10/2026"
-    private String caTruc; // CA_SANG, CA_CHIEU, CA_HANH_CHINH, CA_TOI
-    private String shiftType; // MORNING, AFTERNOON, FULL_DAY
-    private String shiftHours; // "08:00 - 15:00"
+    private String dateString; // "03/12/2026"
+    private String caTruc; // CA_HANH_CHINH
+    private String shiftType; // FULL_DAY
+    private String shiftHours; // "08:00 - 17:30"
     private String specificTask;
-    private String status; // CONFIRMED, IN_PROGRESS, COMPLETED
+    private String status; // CHUA_NHAN_CA, DANG_TRUC, HOAN_THANH, HOAN_THANH_TRE, VANG_MAT
+    private String checkInTime; // "07:54:12"
+    private String checkOutTime; // "17:32:05"
+    private Integer lateMinutes;
+    private String checkoutNote;
+    private Long actualWorkMinutes;
     private LocalDateTime ngayTao;
 }
-

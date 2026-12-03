@@ -72,6 +72,12 @@ public class AdminStaffScheduleController {
         return ResponseEntity.ok(ApiResponse.ok(null, "Xóa ca trực thành công"));
     }
 
+    @GetMapping("/{id}/work-summary")
+    public ResponseEntity<ApiResponse<AdminShiftWorkSummaryDto>> getShiftWorkSummary(@PathVariable Long id) {
+        AdminShiftWorkSummaryDto summary = adminStaffScheduleService.getShiftWorkSummary(id);
+        return ResponseEntity.ok(ApiResponse.ok(summary, "Tải báo cáo chấm công và hiệu suất làm việc thành công"));
+    }
+
     @PostMapping("/auto-schedule")
     public ResponseEntity<ApiResponse<AutoScheduleResultDto>> autoSchedule(
             @RequestBody(required = false) AutoScheduleRequest request

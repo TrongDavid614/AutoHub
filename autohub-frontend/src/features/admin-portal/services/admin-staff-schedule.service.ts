@@ -2,6 +2,7 @@ import { axiosClient } from '@/lib/axios';
 import { API_CONFIG } from '@/config/api.config';
 import type { ApiResponse } from '@/types/api.types';
 import type {
+  AdminShiftWorkSummary,
   ShiftAssignment,
   StaffMember,
   SwapRequest,
@@ -33,6 +34,11 @@ interface BackendScheduleDto {
   shiftHours: string;
   specificTask: string;
   status: string;
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
+  lateMinutes?: number;
+  checkoutNote?: string | null;
+  actualWorkMinutes?: number | null;
   ngayTao?: string;
 }
 
@@ -64,28 +70,20 @@ interface BackendSwapDto {
 }
 
 function mapToShiftAssignment(dto: BackendScheduleDto): ShiftAssignment {
-  const shiftTypeNormalized: ShiftType =
-    dto.shiftType === 'AFTERNOON' || dto.caTruc === 'CA_CHIEU'
-      ? 'AFTERNOON'
-      : dto.shiftType === 'FULL_DAY' || dto.caTruc === 'CA_HANH_CHINH' || dto.caTruc === 'CA_FULL'
-      ? 'FULL_DAY'
-      : 'MORNING';
+  const shiftTypeNormalized: ShiftType = 'FULL_DAY';
+  const roleNormalized: StaffRoleCategory = 'SALES';
 
-  const roleNormalized: StaffRoleCategory =
-    dto.role === 'TEST_DRIVE'
-      ? 'TEST_DRIVE'
-      : dto.role === 'WAREHOUSE'
-      ? 'WAREHOUSE'
-      : dto.role === 'SUPERVISOR'
-      ? 'SUPERVISOR'
-      : 'SALES';
-
+  const rawStatus = (dto.status || 'CHUA_NHAN_CA').toUpperCase();
   const statusNormalized: ShiftStatus =
-    dto.status === 'IN_PROGRESS'
-      ? 'IN_PROGRESS'
-      : dto.status === 'COMPLETED'
-      ? 'COMPLETED'
-      : 'CONFIRMED';
+    rawStatus === 'DANG_TRUC' || rawStatus === 'IN_PROGRESS'
+      ? 'DANG_TRUC'
+      : rawStatus === 'HOAN_THANH' || rawStatus === 'COMPLETED'
+      ? 'HOAN_THANH'
+      : rawStatus === 'HOAN_THANH_TRE'
+      ? 'HOAN_THANH_TRE'
+      : rawStatus === 'VANG_MAT'
+      ? 'VANG_MAT'
+      : 'CHUA_NHAN_CA';
 
   const showroomIdStr = dto.showroomId ? `SR-${dto.showroomId}` : 'SR-ALL';
 
@@ -98,37 +96,33 @@ function mapToShiftAssignment(dto: BackendScheduleDto): ShiftAssignment {
     staffCode: dto.staffCode || `STF-${String(dto.staffId).padStart(3, '0')}`,
     staffPhone: dto.staffPhone,
     role: roleNormalized,
-    roleLabel: dto.roleLabel,
+    roleLabel: dto.roleLabel || 'Tư Vấn Bán Hàng',
     showroomId: showroomIdStr,
     showroomName: dto.showroomName,
     dayOfWeek: dto.dayOfWeek != null ? dto.dayOfWeek : 0,
     dateString: dto.dateString,
     isoDate: dto.ngayTruc,
     shiftType: shiftTypeNormalized,
-    shiftHours: dto.shiftHours,
+    shiftHours: dto.shiftHours || '08:00 - 17:30',
     specificTask: dto.specificTask,
     status: statusNormalized,
+    checkInTime: dto.checkInTime || null,
+    checkOutTime: dto.checkOutTime || null,
+    lateMinutes: dto.lateMinutes ?? 0,
+    checkoutNote: dto.checkoutNote || null,
+    actualWorkMinutes: dto.actualWorkMinutes ?? null,
   };
 }
 
 function mapToStaffMember(dto: BackendStaffOptionDto): StaffMember {
-  const roleNormalized: StaffRoleCategory =
-    dto.role === 'TEST_DRIVE'
-      ? 'TEST_DRIVE'
-      : dto.role === 'WAREHOUSE'
-      ? 'WAREHOUSE'
-      : dto.role === 'SUPERVISOR'
-      ? 'SUPERVISOR'
-      : 'SALES';
-
   return {
     id: dto.staffCode || `STF-${String(dto.id).padStart(3, '0')}`,
     numericId: dto.id,
     name: dto.name,
     phone: dto.phone,
     email: dto.email,
-    role: roleNormalized,
-    roleLabel: dto.roleLabel,
+    role: 'SALES',
+    roleLabel: dto.roleLabel || 'Tư Vấn Bán Hàng',
     showroomId: dto.showroomId ? `SR-${dto.showroomId}` : 'SR-ALL',
     showroomName: dto.showroomName,
     avatarColor: dto.avatarColor || 'bg-blue-600',
@@ -202,6 +196,13 @@ export const adminStaffScheduleService = {
     await axiosClient.delete<unknown, ApiResponse<void>>(
       `${API_CONFIG.ENDPOINTS.ADMIN.STAFF_SCHEDULES}/${id}`
     );
+  },
+
+  async getShiftWorkSummary(id: number): Promise<AdminShiftWorkSummary> {
+    const res = await axiosClient.get<unknown, ApiResponse<AdminShiftWorkSummary>>(
+      `${API_CONFIG.ENDPOINTS.ADMIN.STAFF_SCHEDULES}/${id}/work-summary`
+    );
+    return res.data;
   },
 
   async autoSchedule(payload: AutoSchedulePayload): Promise<AutoScheduleResult> {

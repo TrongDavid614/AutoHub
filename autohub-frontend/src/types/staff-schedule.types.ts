@@ -1,9 +1,14 @@
-export type ShiftType = 'MORNING' | 'AFTERNOON' | 'FULL_DAY';
-export type StaffRoleCategory = 'SALES' | 'TEST_DRIVE' | 'WAREHOUSE' | 'SUPERVISOR';
-export type ShiftStatus = 'CONFIRMED' | 'IN_PROGRESS' | 'COMPLETED' | 'PENDING_CONFIRMATION' | 'LEAVE_REQUESTED';
+export type ShiftType = 'FULL_DAY';
+export type StaffRoleCategory = 'SALES';
+export type ShiftStatus =
+  | 'CHUA_NHAN_CA'
+  | 'DANG_TRUC'
+  | 'HOAN_THANH'
+  | 'HOAN_THANH_TRE'
+  | 'VANG_MAT';
 
 export interface StaffMember {
-  id: string; // "STF-001" or numeric string
+  id: string;
   numericId: number;
   name: string;
   phone: string;
@@ -16,7 +21,7 @@ export interface StaffMember {
 }
 
 export interface ShiftAssignment {
-  id: string; // "SH-001" or "1"
+  id: string;
   numericId?: number;
   staffId: string;
   staffNumericId?: number;
@@ -27,14 +32,38 @@ export interface ShiftAssignment {
   roleLabel: string;
   showroomId: string;
   showroomName: string;
-  dayOfWeek: number; // 0: Thứ 2, 1: Thứ 3, ..., 6: Chủ Nhật
-  dateString: string; // "27/10/2026"
-  isoDate?: string; // "2026-10-27"
+  dayOfWeek: number; // 0: Thứ 2 ... 6: Chủ Nhật
+  dateString: string; // "03/12/2026"
+  isoDate?: string; // "2026-12-03"
   shiftType: ShiftType;
   shiftHours: string;
   specificTask: string;
   status: ShiftStatus;
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
+  lateMinutes?: number;
+  checkoutNote?: string | null;
+  actualWorkMinutes?: number | null;
   notes?: string;
+}
+
+export interface AdminShiftWorkSummary {
+  scheduleId: number;
+  staffId: number;
+  staffName: string;
+  staffCode: string;
+  dateString: string;
+  status: ShiftStatus;
+  checkInTime: string | null;
+  checkOutTime: string | null;
+  lateMinutes: number;
+  actualWorkMinutes: number | null;
+  checkoutNote: string | null;
+  consultationsLogged: number;
+  consultationsAssigned: number;
+  refundsReviewed: number;
+  showroomTestDrivesTotal: number;
+  showroomTestDrivesCompleted: number;
 }
 
 export interface SwapRequest {
@@ -64,7 +93,7 @@ export interface StaffScheduleStats {
 
 export interface AutoSchedulePayload {
   showroomId?: number | null;
-  startDate?: string; // "YYYY-MM-DD"
+  startDate?: string;
   maxShiftsPerStaff?: number;
   strategy?: 'BALANCED' | 'WEEKEND_HEAVY';
   replaceExisting?: boolean;
@@ -85,7 +114,7 @@ export interface CreateShiftPayload {
   staffId: number;
   showroomId: number;
   ngayTruc: string; // "YYYY-MM-DD"
-  caTruc: string; // "CA_SANG" | "CA_CHIEU" | "CA_HANH_CHINH"
+  caTruc: string; // "CA_HANH_CHINH"
   ghiChu?: string;
 }
 
@@ -96,4 +125,3 @@ export interface CreateSwapPayload {
   targetScheduleId?: number;
   reason: string;
 }
-

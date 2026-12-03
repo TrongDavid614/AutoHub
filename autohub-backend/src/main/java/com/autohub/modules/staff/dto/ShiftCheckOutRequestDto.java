@@ -9,10 +9,6 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class StaffColleagueDto {
-    private Long id;
-    private String staffCode;
-    private String fullName;
-    private String roleLabel;
-    private String showroomName;
+public class ShiftCheckOutRequestDto {
+    private String workNote;
 }

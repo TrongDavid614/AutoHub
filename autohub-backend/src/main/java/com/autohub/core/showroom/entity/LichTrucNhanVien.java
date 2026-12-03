@@ -29,7 +29,25 @@ public class LichTrucNhanVien extends BaseEntity {
     private LocalDate ngayTruc;
 
     @Column(name = "ca_truc", nullable = false, length = 30)
-    private String caTruc; // CA_SANG, CA_CHIEU, CA_TOI, CA_FULL
+    @Builder.Default
+    private String caTruc = "CA_HANH_CHINH";
+
+    @Column(name = "trang_thai", nullable = false, length = 30)
+    @Builder.Default
+    private String trangThai = "CHUA_NHAN_CA"; // CHUA_NHAN_CA, DANG_TRUC, HOAN_THANH, HOAN_THANH_TRE, VANG_MAT
+
+    @Column(name = "gio_check_in")
+    private LocalDateTime gioCheckIn;
+
+    @Column(name = "gio_check_out")
+    private LocalDateTime gioCheckOut;
+
+    @Column(name = "so_phut_tre", nullable = false)
+    @Builder.Default
+    private Integer soPhutTre = 0;
+
+    @Column(name = "ghi_chu_ket_ca", length = 500)
+    private String ghiChuKetCa;
 
     @Column(name = "ghi_chu", length = 255)
     private String ghiChu;

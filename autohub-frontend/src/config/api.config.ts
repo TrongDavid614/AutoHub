@@ -68,10 +68,9 @@ export const API_CONFIG = {
       STOCKS: '/staff/stocks',
       STOCK_TRANSFERS: '/staff/stocks/transfers',
       SCHEDULES: '/staff/schedules',
+      SCHEDULES_WEEKLY: '/staff/schedules/weekly',
       PROFILE: '/staff/profile',
       PROFILE_PASSWORD: '/staff/profile/password',
-      HANDOVERS: '/staff/handovers',
-      HANDOVER_COLLEAGUES: '/staff/handovers/colleagues',
     },
     TRACKING: {
       COLLECT: '/tracking/collect',

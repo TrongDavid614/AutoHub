@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,6 +20,21 @@ public interface LichTrucNhanVienRepository extends JpaRepository<LichTrucNhanVi
     List<LichTrucNhanVien> findByShowroomIdAndNgayTrucBetweenOrderByNgayTrucAsc(Long showroomId, LocalDate start, LocalDate end);
     List<LichTrucNhanVien> findByNhanVienIdAndNgayTrucBetweenOrderByNgayTrucAsc(Long nhanVienId, LocalDate start, LocalDate end);
 
+    List<LichTrucNhanVien> findByShowroomIdAndNgayTrucGreaterThanEqualOrderByNgayTrucAsc(Long showroomId, LocalDate fromDate);
+    List<LichTrucNhanVien> findByNgayTrucGreaterThanEqualOrderByNgayTrucAsc(LocalDate fromDate);
+
+    List<LichTrucNhanVien> findByShowroomIdOrderByNgayTrucDescIdDesc(Long showroomId);
+    List<LichTrucNhanVien> findAllByOrderByNgayTrucDescIdDesc();
+
+    @Query("SELECT DISTINCT l.ngayTruc FROM LichTrucNhanVien l WHERE l.showroom.id = :showroomId AND l.ngayTruc < :beforeDate ORDER BY l.ngayTruc DESC")
+    List<LocalDate> findDistinctPastDatesByShowroom(@Param("showroomId") Long showroomId, @Param("beforeDate") LocalDate beforeDate);
+
+    @Query("SELECT DISTINCT l.ngayTruc FROM LichTrucNhanVien l WHERE l.ngayTruc < :beforeDate ORDER BY l.ngayTruc DESC")
+    List<LocalDate> findDistinctPastDatesAll(@Param("beforeDate") LocalDate beforeDate);
+
+    List<LichTrucNhanVien> findByNgayTrucBeforeAndTrangThaiIn(LocalDate beforeDate, Collection<String> statuses);
+
+    boolean existsByNhanVienIdAndNgayTruc(Long nhanVienId, LocalDate ngayTruc);
     boolean existsByNhanVienIdAndNgayTrucAndCaTruc(Long nhanVienId, LocalDate ngayTruc, String caTruc);
     boolean existsByNhanVienIdAndNgayTrucAndCaTrucAndIdNot(Long nhanVienId, LocalDate ngayTruc, String caTruc, Long id);
 

@@ -15,18 +15,78 @@ import {
   Phone,
   RefreshCw,
   AlertCircle,
+  Loader2,
+  LogIn,
+  LogOut,
+  FileText,
 } from 'lucide-react';
 import { useAdminTheme } from '@/context/AdminThemeContext';
 import { cn } from '@/lib/utils';
 import { adminStaffScheduleService } from '@/features/admin-portal/services/admin-staff-schedule.service';
 import { adminShowroomService } from '@/features/admin-portal/services/admin-showroom.service';
+import {
+  useScheduleRealtimeSync,
+  notifyLocalScheduleSync,
+} from '@/hooks/useScheduleRealtimeSync';
 import type {
+  AdminShiftWorkSummary,
+  ShiftStatus,
   ShiftType,
   StaffMember,
   ShiftAssignment,
   SwapRequest,
   StaffScheduleStats,
 } from '@/types/staff-schedule.types';
+
+function formatWorkDuration(mins: number | null | undefined): string {
+  if (mins == null) return '-';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${h} giờ ${m} phút`;
+}
+
+function getAdminStatusBadgeConfig(status: ShiftStatus, lateMinutes = 0) {
+  switch (status) {
+    case 'DANG_TRUC':
+      return {
+        label: lateMinutes > 0 ? `Đang trực (Trễ ${lateMinutes}p)` : 'Đang trực',
+        modalLabel:
+          lateMinutes > 0
+            ? `Đang trực tại Showroom (Check-in trễ ${lateMinutes} phút)`
+            : 'Đang trực tại Showroom (Đúng giờ)',
+        cls: 'text-cyan-600 dark:text-cyan-400',
+        dotCls: 'bg-cyan-600 dark:bg-cyan-400',
+      };
+    case 'HOAN_THANH':
+      return {
+        label: 'Hoàn thành',
+        modalLabel: 'Hoàn thành ca (Đúng giờ)',
+        cls: 'text-emerald-600 dark:text-emerald-400',
+        dotCls: 'bg-emerald-500',
+      };
+    case 'HOAN_THANH_TRE':
+      return {
+        label: `Hoàn thành_trễ (${lateMinutes} phút)`,
+        modalLabel: `Hoàn thành_trễ (${lateMinutes} phút so với mốc 08:00)`,
+        cls: 'text-amber-600 dark:text-amber-400',
+        dotCls: 'bg-amber-500',
+      };
+    case 'VANG_MAT':
+      return {
+        label: 'Vắng mặt',
+        modalLabel: 'Vắng mặt (Không Check-in trong ca)',
+        cls: 'text-rose-600 dark:text-rose-400',
+        dotCls: 'bg-rose-500',
+      };
+    default:
+      return {
+        label: 'Chưa nhận ca',
+        modalLabel: 'Chưa nhận ca (Chờ nhân viên Check-in)',
+        cls: 'text-slate-500 dark:text-slate-300',
+        dotCls: 'bg-slate-400',
+      };
+  }
+}
 
 // ==================== DATE HELPER FUNCTIONS ====================
 function getMonday(d: Date): Date {
@@ -70,114 +130,8 @@ const DAY_LABELS = [
   'Chủ Nhật',
 ];
 
-// Fallback initial data if offline
-const FALLBACK_SHOWROOMS = [
+const DEFAULT_SHOWROOMS = [
   { id: 'ALL', numericId: 0, name: 'Toàn Hệ Thống Showroom' },
-  { id: 'SR-1', numericId: 1, name: 'AutoHub Mỹ Đình (Hà Nội)' },
-  { id: 'SR-2', numericId: 2, name: 'AutoHub Sài Gòn Central (Q.7)' },
-  { id: 'SR-3', numericId: 3, name: 'AutoHub Cẩm Lệ (Đà Nẵng)' },
-];
-
-const FALLBACK_STAFF: StaffMember[] = [
-  {
-    id: 'STF-001',
-    numericId: 1,
-    name: 'Nguyễn Quản Trị',
-    phone: '0912.000.999',
-    role: 'SUPERVISOR',
-    roleLabel: 'Giám Sát Vận Hành',
-    showroomId: 'SR-2',
-    showroomName: 'AutoHub Sài Gòn Central (Q.7)',
-    avatarColor: 'bg-emerald-600',
-  },
-  {
-    id: 'STF-002',
-    numericId: 2,
-    name: 'Lê Quốc Bảo',
-    phone: '0908.112.233',
-    role: 'SALES',
-    roleLabel: 'Tư Vấn Bán Hàng',
-    showroomId: 'SR-2',
-    showroomName: 'AutoHub Sài Gòn Central (Q.7)',
-    avatarColor: 'bg-blue-600',
-  },
-  {
-    id: 'STF-003',
-    numericId: 3,
-    name: 'Phạm Hoàng Nam',
-    phone: '0933.445.566',
-    role: 'TEST_DRIVE',
-    roleLabel: 'Điều Phối Lái Thử',
-    showroomId: 'SR-2',
-    showroomName: 'AutoHub Sài Gòn Central (Q.7)',
-    avatarColor: 'bg-cyan-600',
-  },
-  {
-    id: 'STF-004',
-    numericId: 4,
-    name: 'Nguyễn Văn Tuấn',
-    phone: '0988.123.456',
-    role: 'SUPERVISOR',
-    roleLabel: 'Trưởng Ca Showroom',
-    showroomId: 'SR-1',
-    showroomName: 'AutoHub Mỹ Đình (Hà Nội)',
-    avatarColor: 'bg-indigo-600',
-  },
-  {
-    id: 'STF-005',
-    numericId: 5,
-    name: 'Đặng Minh Khôi',
-    phone: '0977.334.455',
-    role: 'WAREHOUSE',
-    roleLabel: 'Kho & Đóng Gói Phụ Kiện',
-    showroomId: 'SR-2',
-    showroomName: 'AutoHub Sài Gòn Central (Q.7)',
-    avatarColor: 'bg-amber-600',
-  },
-  {
-    id: 'STF-006',
-    numericId: 6,
-    name: 'Trần Thị Thu Hà',
-    phone: '0977.888.999',
-    role: 'SALES',
-    roleLabel: 'Tư Vấn Bán Hàng',
-    showroomId: 'SR-1',
-    showroomName: 'AutoHub Mỹ Đình (Hà Nội)',
-    avatarColor: 'bg-rose-600',
-  },
-  {
-    id: 'STF-007',
-    numericId: 7,
-    name: 'Vũ Hải Đăng',
-    phone: '0966.777.888',
-    role: 'TEST_DRIVE',
-    roleLabel: 'Điều Phối Lái Thử',
-    showroomId: 'SR-1',
-    showroomName: 'AutoHub Mỹ Đình (Hà Nội)',
-    avatarColor: 'bg-teal-600',
-  },
-  {
-    id: 'STF-008',
-    numericId: 8,
-    name: 'Hoàng Gia Bảo',
-    phone: '0919.223.344',
-    role: 'SALES',
-    roleLabel: 'Tư Vấn Bán Hàng',
-    showroomId: 'SR-3',
-    showroomName: 'AutoHub Cẩm Lệ (Đà Nẵng)',
-    avatarColor: 'bg-violet-600',
-  },
-  {
-    id: 'STF-009',
-    numericId: 9,
-    name: 'Bùi Phương Thảo',
-    phone: '0944.556.677',
-    role: 'WAREHOUSE',
-    roleLabel: 'Kho & Bàn Giao Xe',
-    showroomId: 'SR-3',
-    showroomName: 'AutoHub Cẩm Lệ (Đà Nẵng)',
-    avatarColor: 'bg-pink-600',
-  },
 ];
 
 export const StaffSchedulePage: React.FC = () => {
@@ -207,8 +161,8 @@ export const StaffSchedulePage: React.FC = () => {
   // Main Data States
   const [shifts, setShifts] = useState<ShiftAssignment[]>([]);
   const [swapRequests, setSwapRequests] = useState<SwapRequest[]>([]);
-  const [staffList, setStaffList] = useState<StaffMember[]>(FALLBACK_STAFF);
-  const [showrooms, setShowrooms] = useState<{ id: string; numericId: number; name: string }[]>(FALLBACK_SHOWROOMS);
+  const [staffList, setStaffList] = useState<StaffMember[]>([]);
+  const [showrooms, setShowrooms] = useState<{ id: string; numericId: number; name: string }[]>(DEFAULT_SHOWROOMS);
   const [stats, setStats] = useState<StaffScheduleStats>({
     totalShiftsThisWeek: 0,
     testDriveShifts: 0,
@@ -240,12 +194,37 @@ export const StaffSchedulePage: React.FC = () => {
 
   // Modals
   const [selectedShiftDetail, setSelectedShiftDetail] = useState<ShiftAssignment | null>(null);
+  const [shiftWorkSummary, setShiftWorkSummary] = useState<AdminShiftWorkSummary | null>(null);
+  const [loadingWorkSummary, setLoadingWorkSummary] = useState<boolean>(false);
   const [showAssignModal, setShowAssignModal] = useState<boolean>(false);
   const [modalTargetDay, setModalTargetDay] = useState<number>(0);
   const [selectedStaffForAssign, setSelectedStaffForAssign] = useState<string>('');
-  const [selectedShiftTypeForAssign, setSelectedShiftTypeForAssign] = useState<ShiftType>('MORNING');
   const [selectedShowroomForAssign, setSelectedShowroomForAssign] = useState<number>(1);
   const [taskNoteForAssign, setTaskNoteForAssign] = useState<string>('');
+
+  useEffect(() => {
+    const scheduleNumericId = selectedShiftDetail?.numericId;
+    if (!scheduleNumericId) {
+      setShiftWorkSummary(null);
+      return;
+    }
+    let active = true;
+    setLoadingWorkSummary(true);
+    adminStaffScheduleService
+      .getShiftWorkSummary(scheduleNumericId)
+      .then((res) => {
+        if (active) setShiftWorkSummary(res);
+      })
+      .catch(() => {
+        if (active) setShiftWorkSummary(null);
+      })
+      .finally(() => {
+        if (active) setLoadingWorkSummary(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedShiftDetail?.numericId]);
 
   // Lọc nhân viên theo chi nhánh showroom đang chọn trong modal phân ca
   const filteredStaffForAssign = useMemo(() => {
@@ -260,57 +239,49 @@ export const StaffSchedulePage: React.FC = () => {
     }
   }, [filteredStaffForAssign, selectedStaffForAssign]);
 
-  // Load Showrooms & Staff Roster on Mount
-  useEffect(() => {
-    let isMounted = true;
+  // Load Showrooms & Staff Roster from real DB (re-callable on reconnect/modal open)
+  const loadMeta = useCallback(async () => {
+    try {
+      const [srList, stList] = await Promise.allSettled([
+        adminShowroomService.getShowrooms({ size: 100 }),
+        adminStaffScheduleService.getStaffOptions(),
+      ]);
 
-    async function loadMeta() {
-      try {
-        const [srList, stList] = await Promise.allSettled([
-          adminShowroomService.getShowrooms({ size: 100 }),
-          adminStaffScheduleService.getStaffOptions(),
-        ]);
-
-        if (!isMounted) return;
-
-        if (srList.status === 'fulfilled') {
-          const showroomItems = srList.value.items || srList.value.content || [];
-          if (showroomItems.length > 0) {
-            const mapped = [
-              { id: 'ALL', numericId: 0, name: 'Toàn Hệ Thống Showroom' },
-              ...showroomItems.map((s) => ({
-                id: `SR-${s.id}`,
-                numericId: s.id,
-                name: s.name,
-              })),
-            ];
-            setShowrooms(mapped);
-            if (showroomItems[0]?.id) {
-              setSelectedShowroomForAssign(showroomItems[0].id);
-            }
-          }
+      if (srList.status === 'fulfilled') {
+        const showroomItems = srList.value.items || srList.value.content || [];
+        if (showroomItems.length > 0) {
+          const mapped = [
+            { id: 'ALL', numericId: 0, name: 'Toàn Hệ Thống Showroom' },
+            ...showroomItems.map((s) => ({
+              id: `SR-${s.id}`,
+              numericId: s.id,
+              name: s.name,
+            })),
+          ];
+          setShowrooms(mapped);
+          setSelectedShowroomForAssign((prev) =>
+            showroomItems.some((s) => s.id === prev) ? prev : showroomItems[0].id
+          );
         }
-
-        if (stList.status === 'fulfilled' && stList.value.length > 0) {
-          setStaffList(stList.value);
-          setSelectedStaffForAssign(stList.value[0]?.id || '');
-        } else {
-          setSelectedStaffForAssign(FALLBACK_STAFF[0]?.id || '');
-        }
-      } catch (err) {
-        console.warn('Using fallback showroom and staff metadata:', err);
       }
-    }
 
-    loadMeta();
-    return () => {
-      isMounted = false;
-    };
+      if (stList.status === 'fulfilled') {
+        setStaffList(stList.value);
+      }
+    } catch (err) {
+      console.warn('Could not load showroom and staff metadata:', err);
+    }
   }, []);
 
+  useEffect(() => {
+    loadMeta();
+  }, [loadMeta]);
+
   // Fetch Schedules, Stats & Swap Requests for Current Week
-  const loadWeekData = useCallback(async () => {
-    setLoading(true);
+  const loadWeekData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+    }
     const startDateStr = formatYYYYMMDD(currentMonday);
     const endDateStr = formatYYYYMMDD(new Date(currentMonday.getTime() + 6 * 86400000));
 
@@ -337,6 +308,11 @@ export const StaffSchedulePage: React.FC = () => {
 
       if (schedRes.status === 'fulfilled') {
         setShifts(schedRes.value);
+        setSelectedShiftDetail((prev) => {
+          if (!prev) return null;
+          const updated = schedRes.value.find((item) => item.id === prev.id);
+          return updated || prev;
+        });
       }
       if (statsRes.status === 'fulfilled') {
         setStats(statsRes.value);
@@ -346,15 +322,36 @@ export const StaffSchedulePage: React.FC = () => {
       }
     } catch (err) {
       console.error('Error fetching weekly staff schedule:', err);
-      showToast('Không thể kết nối đến máy chủ. Đang hiển thị bản nháp tạm.', 'ERROR');
+      if (!silent) {
+        showToast('Không thể kết nối đến máy chủ. Đang hiển thị bản nháp tạm.', 'ERROR');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [currentMonday, selectedShowroom, selectedShiftTypeFilter, selectedRoleFilter, searchKeyword, showrooms]);
 
   useEffect(() => {
     loadWeekData();
   }, [loadWeekData]);
+
+  // Đồng bộ real-time khi Staff Check-in / Check-out hoặc Admin khác cập nhật lịch
+  const activeDetailId = selectedShiftDetail?.numericId;
+  useScheduleRealtimeSync(
+    useCallback(() => {
+      loadWeekData(true);
+      if (staffList.length === 0 || showrooms.length <= 1) {
+        loadMeta();
+      }
+      if (activeDetailId) {
+        adminStaffScheduleService
+          .getShiftWorkSummary(activeDetailId)
+          .then((res) => setShiftWorkSummary(res))
+          .catch(() => {});
+      }
+    }, [loadWeekData, loadMeta, staffList.length, showrooms.length, activeDetailId])
+  );
 
   // Filtered shifts in UI
   const filteredShifts = useMemo(() => {
@@ -414,10 +411,14 @@ export const StaffSchedulePage: React.FC = () => {
   };
 
   // Open Quick Add Modal
-  const handleOpenAssignModal = (dayIndex: number, defaultShift: ShiftType = 'MORNING') => {
+  const handleOpenAssignModal = (dayIndex: number, _defaultShift: ShiftType = 'FULL_DAY') => {
     setModalTargetDay(dayIndex);
-    setSelectedShiftTypeForAssign(defaultShift);
     setTaskNoteForAssign('');
+    const currentSrObj = showrooms.find((s) => s.id === selectedShowroom);
+    if (currentSrObj && currentSrObj.numericId > 0) {
+      setSelectedShowroomForAssign(currentSrObj.numericId);
+    }
+    loadMeta();
     setShowAssignModal(true);
   };
 
@@ -431,28 +432,23 @@ export const StaffSchedulePage: React.FC = () => {
     }
 
     const targetDayInfo = weekDays[modalTargetDay];
-    const shiftCode =
-      selectedShiftTypeForAssign === 'MORNING'
-        ? 'CA_SANG'
-        : selectedShiftTypeForAssign === 'AFTERNOON'
-        ? 'CA_CHIEU'
-        : 'CA_HANH_CHINH';
 
     try {
       const created = await adminStaffScheduleService.createSchedule({
         staffId: staff.numericId,
         showroomId: selectedShowroomForAssign,
         ngayTruc: targetDayInfo.isoDate,
-        caTruc: shiftCode,
+        caTruc: 'CA_HANH_CHINH',
         ghiChu: taskNoteForAssign.trim() || undefined,
       });
 
       setShifts((prev) => [...prev, created]);
       setShowAssignModal(false);
+      notifyLocalScheduleSync();
       showToast(
         `Đã phân công thành công ${staff.name} (${staff.id}) vào ${targetDayInfo.label} (${targetDayInfo.dateStr})!`
       );
-      loadWeekData();
+      loadWeekData(true);
     } catch (err: unknown) {
       const errorMsg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
@@ -471,8 +467,9 @@ export const StaffSchedulePage: React.FC = () => {
         await adminStaffScheduleService.deleteSchedule(numericId);
       }
       setShifts((prev) => prev.filter((s) => s.id !== shiftId));
+      notifyLocalScheduleSync();
       showToast(`Đã xóa ca trực của ${staffName}.`);
-      loadWeekData();
+      loadWeekData(true);
     } catch (err) {
       console.error('Error deleting shift:', err);
       showToast('Lỗi khi xóa ca trực trên hệ thống.', 'ERROR');
@@ -595,15 +592,28 @@ export const StaffSchedulePage: React.FC = () => {
             Phân Công Lịch Trực & Ca Làm Việc Nhân Viên
           </h1>
           <p className={cn('text-sm mt-0.5 max-w-2xl', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
-            Thuật toán điều phối nhân sự tự động cân bằng số ca, đảm bảo định mức thời giờ làm việc theo luật lao động và duy trì 100% độ phủ dịch vụ showroom.
+            Quản lý phân công Ca Hành Chính (08:00 - 17:30) tại showroom và theo dõi trạng thái Check-in / Check-out real-time.
           </p>
         </div>
 
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2.5">
+          <div
+            className={cn(
+              'h-[38px] flex items-center gap-1.5 px-3 rounded-lg text-[11px] font-mono font-bold border',
+              isDarkMode
+                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            )}
+            title="Tự động đồng bộ trạng thái Check-in / Check-out real-time từ Staff"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>Đồng Bộ Real-time</span>
+          </div>
+
           <button
             type="button"
-            onClick={loadWeekData}
+            onClick={() => loadWeekData()}
             disabled={loading}
             className={cn(
               'h-[38px] flex items-center gap-1.5 px-3 rounded-lg text-xs font-semibold border transition-all cursor-pointer',
@@ -812,9 +822,7 @@ export const StaffSchedulePage: React.FC = () => {
               )}
             >
               <option value="ALL">Tất Cả Các Ca</option>
-              <option value="MORNING">Ca Sáng (08:00 - 15:00)</option>
-              <option value="AFTERNOON">Ca Chiều (14:30 - 21:00)</option>
-              <option value="FULL_DAY">Ca Hành Chính (08:30 - 17:30)</option>
+              <option value="FULL_DAY">Ca Hành Chính (08:00 - 17:30)</option>
             </select>
           </div>
 
@@ -905,7 +913,7 @@ export const StaffSchedulePage: React.FC = () => {
 
                     <button
                       type="button"
-                      onClick={() => handleOpenAssignModal(day.index, 'MORNING')}
+                      onClick={() => handleOpenAssignModal(day.index, 'FULL_DAY')}
                       className={cn(
                         'w-6 h-6 rounded-md flex items-center justify-center text-xs transition-colors cursor-pointer',
                         isDarkMode
@@ -925,7 +933,7 @@ export const StaffSchedulePage: React.FC = () => {
                         <span>Chưa xếp ca</span>
                         <button
                           type="button"
-                          onClick={() => handleOpenAssignModal(day.index, 'MORNING')}
+                          onClick={() => handleOpenAssignModal(day.index, 'FULL_DAY')}
                           className="mt-1 text-[11px] text-blue-500 hover:underline flex items-center gap-1 cursor-pointer"
                         >
                           <Plus className="w-3 h-3" />
@@ -934,19 +942,10 @@ export const StaffSchedulePage: React.FC = () => {
                       </div>
                     ) : (
                       dayShifts.map((shift) => {
-                        const shiftBadgeColor =
-                          shift.shiftType === 'MORNING'
-                            ? isDarkMode
-                              ? 'bg-blue-500/15 text-[#89CEFF] border-blue-500/30'
-                              : 'bg-blue-50 text-blue-700 border-blue-200'
-                            : shift.shiftType === 'AFTERNOON'
-                            ? isDarkMode
-                              ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                              : 'bg-amber-50 text-amber-700 border-amber-200'
-                            : isDarkMode
-                            ? 'bg-purple-500/15 text-purple-400 border-purple-500/30'
-                            : 'bg-purple-50 text-purple-700 border-purple-200';
-
+                        const shiftBadgeColor = isDarkMode
+                          ? 'bg-purple-500/15 text-purple-400 border-purple-500/30'
+                          : 'bg-purple-50 text-purple-700 border-purple-200';
+                        const statusCfg = getAdminStatusBadgeConfig(shift.status, shift.lateMinutes || 0);
                         const roleIcon = <Users className="w-3 h-3 text-blue-400" />;
 
                         return (
@@ -968,11 +967,7 @@ export const StaffSchedulePage: React.FC = () => {
                                   shiftBadgeColor
                                 )}
                               >
-                                {shift.shiftType === 'MORNING'
-                                  ? 'SÁNG (08-15h)'
-                                  : shift.shiftType === 'AFTERNOON'
-                                  ? 'CHIỀU (14h30-21h)'
-                                  : 'HÀNH CHÍNH'}
+                                HÀNH CHÍNH (08:00-17:30)
                               </span>
 
                               <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -1024,21 +1019,12 @@ export const StaffSchedulePage: React.FC = () => {
                             </div>
 
                             {/* Shift Status */}
-                            <div className="flex items-center justify-between text-[10px] font-mono pt-1 border-t border-surface-highlight/30">
-                              <span className="text-slate-400">{shift.roleLabel}</span>
-                              {shift.status === 'IN_PROGRESS' ? (
-                                <span className="text-cyan-600 dark:text-cyan-400 font-bold flex items-center gap-1">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400" />
-                                  Đang trực
-                                </span>
-                              ) : shift.status === 'COMPLETED' ? (
-                                <span className="text-slate-400 font-medium">Hoàn thành</span>
-                              ) : (
-                                <span className="text-emerald-400 font-medium flex items-center gap-1">
-                                  <CheckCircle2 className="w-3 h-3" />
-                                  Đã nhận
-                                </span>
-                              )}
+                            <div className="flex items-center justify-between gap-1 text-[10px] font-mono pt-1 border-t border-surface-highlight/30">
+                              <span className="text-slate-400 truncate">{shift.roleLabel}</span>
+                              <span className={cn('font-bold flex items-center gap-1 flex-shrink-0', statusCfg.cls)}>
+                                <span className={cn('w-1.5 h-1.5 rounded-full', statusCfg.dotCls)} />
+                                {statusCfg.label}
+                              </span>
                             </div>
                           </div>
                         );
@@ -1251,55 +1237,22 @@ export const StaffSchedulePage: React.FC = () => {
                 </select>
               </div>
 
-              {/* Select Shift Type */}
-              <div className="grid grid-cols-3 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setSelectedShiftTypeForAssign('MORNING')}
-                  className={cn(
-                    'p-2.5 rounded-lg border text-center transition-all cursor-pointer',
-                    selectedShiftTypeForAssign === 'MORNING'
-                      ? 'bg-blue-600 text-white border-blue-500 font-bold shadow-sm'
-                      : isDarkMode
-                      ? 'bg-[#0B1326] border-[#3E4850] text-slate-300'
-                      : 'bg-slate-50 border-slate-300 text-slate-700'
-                  )}
-                >
-                  <div className="font-bold text-[11px]">Ca Sáng</div>
-                  <div className="text-[10px] opacity-80 mt-0.5">08:00 - 15:00</div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedShiftTypeForAssign('AFTERNOON')}
-                  className={cn(
-                    'p-2.5 rounded-lg border text-center transition-all cursor-pointer',
-                    selectedShiftTypeForAssign === 'AFTERNOON'
-                      ? 'bg-amber-600 text-white border-amber-500 font-bold shadow-sm'
-                      : isDarkMode
-                      ? 'bg-[#0B1326] border-[#3E4850] text-slate-300'
-                      : 'bg-slate-50 border-slate-300 text-slate-700'
-                  )}
-                >
-                  <div className="font-bold text-[11px]">Ca Chiều</div>
-                  <div className="text-[10px] opacity-80 mt-0.5">14:30 - 21:00</div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedShiftTypeForAssign('FULL_DAY')}
-                  className={cn(
-                    'p-2.5 rounded-lg border text-center transition-all cursor-pointer',
-                    selectedShiftTypeForAssign === 'FULL_DAY'
-                      ? 'bg-purple-600 text-white border-purple-500 font-bold shadow-sm'
-                      : isDarkMode
-                      ? 'bg-[#0B1326] border-[#3E4850] text-slate-300'
-                      : 'bg-slate-50 border-slate-300 text-slate-700'
-                  )}
-                >
-                  <div className="font-bold text-[11px]">Hành Chính</div>
-                  <div className="text-[10px] opacity-80 mt-0.5">08:30 - 17:30</div>
-                </button>
+              {/* Fixed Standard Shift Type */}
+              <div>
+                <label className="block text-[11px] font-mono text-slate-400 mb-1 font-semibold">
+                  Ca Làm Việc Áp Dụng Toàn Hệ Thống:
+                </label>
+                <div className="p-3 rounded-lg border bg-purple-600/15 border-purple-500/50 flex items-center justify-between">
+                  <div>
+                    <div className="font-bold text-xs text-purple-400">Ca Hành Chính</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      Vào ca chuẩn trước 08:00 • Tan ca & Check-out từ 17:30
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded bg-purple-600 text-white font-mono text-[11px] font-bold">
+                    08:00 - 17:30
+                  </span>
+                </div>
               </div>
 
               {/* Specific Task & Notes */}
@@ -1394,95 +1347,237 @@ export const StaffSchedulePage: React.FC = () => {
               </button>
             </div>
 
-            {/* Chi Tiết Ca Trực Đang Chọn */}
-            <div
-              className={cn(
-                'p-4 rounded-xl border space-y-3',
-                isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/60' : 'bg-slate-50 border-slate-200'
-              )}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#89CEFF]">
-                  Chi Tiết Ca Làm Việc Đã Chọn
-                </span>
-                <span
-                  className={cn(
-                    'px-2.5 py-0.5 rounded text-[10px] font-mono font-bold border',
-                    selectedShiftDetail.shiftType === 'MORNING'
-                      ? 'bg-blue-500/15 text-[#89CEFF] border-blue-500/30'
-                      : selectedShiftDetail.shiftType === 'AFTERNOON'
-                      ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                      : 'bg-purple-500/15 text-purple-400 border-purple-500/30'
-                  )}
-                >
-                  {selectedShiftDetail.shiftType === 'MORNING'
-                    ? 'CA SÁNG (08:00 - 15:00)'
-                    : selectedShiftDetail.shiftType === 'AFTERNOON'
-                    ? 'CA CHIỀU (14:30 - 21:00)'
-                    : 'CA HÀNH CHÍNH (08:30 - 17:30)'}
-                </span>
-              </div>
+            {/* Chi Tiết Ca Trực Đang Chọn & Chấm Công + Hiệu Suất */}
+            {(() => {
+              const detailStatusCfg = getAdminStatusBadgeConfig(
+                shiftWorkSummary?.status || selectedShiftDetail.status,
+                shiftWorkSummary?.lateMinutes ?? selectedShiftDetail.lateMinutes ?? 0
+              );
+              const checkInVal = shiftWorkSummary?.checkInTime ?? selectedShiftDetail.checkInTime;
+              const checkOutVal = shiftWorkSummary?.checkOutTime ?? selectedShiftDetail.checkOutTime;
+              const lateMins = shiftWorkSummary?.lateMinutes ?? selectedShiftDetail.lateMinutes ?? 0;
+              const workMins = shiftWorkSummary?.actualWorkMinutes ?? selectedShiftDetail.actualWorkMinutes;
+              const noteVal = shiftWorkSummary?.checkoutNote ?? selectedShiftDetail.checkoutNote;
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div>
-                  <span className="text-slate-400 text-[11px] block">Ngày làm việc:</span>
-                  <div className="font-bold flex items-center gap-1.5 mt-0.5">
-                    <CalendarDays className="w-3.5 h-3.5 text-blue-400" />
-                    <span>
-                      {DAY_LABELS[selectedShiftDetail.dayOfWeek]}, {selectedShiftDetail.dateString}
-                    </span>
-                  </div>
-                </div>
-
-                <div>
-                  <span className="text-slate-400 text-[11px] block">Trạng thái ca trực:</span>
-                  <div className="font-bold flex items-center gap-1.5 mt-0.5">
-                    {selectedShiftDetail.status === 'IN_PROGRESS' ? (
-                      <span className="text-cyan-600 dark:text-cyan-400 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-cyan-600 dark:bg-cyan-400" />
-                        Đang trực tại Showroom
-                      </span>
-                    ) : (
-                      <span className="text-emerald-400 flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Đã xác nhận & Sẵn sàng
-                      </span>
+              return (
+                <>
+                  <div
+                    className={cn(
+                      'p-4 rounded-xl border space-y-3.5',
+                      isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/60' : 'bg-slate-50 border-slate-200'
                     )}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#89CEFF]">
+                        1. Chấm Công & Kỷ Luật Ca Trực
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded text-[10px] font-mono font-bold border bg-purple-500/15 text-purple-400 border-purple-500/30">
+                        CA HÀNH CHÍNH (08:00 - 17:30)
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <span className="text-slate-400 text-[11px] block">Ngày làm việc:</span>
+                        <div className="font-bold flex items-center gap-1.5 mt-0.5">
+                          <CalendarDays className="w-3.5 h-3.5 text-blue-400" />
+                          <span>
+                            {DAY_LABELS[selectedShiftDetail.dayOfWeek]}, {selectedShiftDetail.dateString}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div>
+                        <span className="text-slate-400 text-[11px] block">Trạng thái ca trực:</span>
+                        <div className={cn('font-bold flex items-center gap-1.5 mt-0.5', detailStatusCfg.cls)}>
+                          <span className={cn('w-2 h-2 rounded-full', detailStatusCfg.dotCls)} />
+                          <span>{detailStatusCfg.modalLabel}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Check-in / Check-out / Duration Grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs pt-1">
+                      <div
+                        className={cn(
+                          'p-2.5 rounded-lg border',
+                          isDarkMode ? 'bg-[#131B2E] border-[#3E4850]/50' : 'bg-white border-slate-200'
+                        )}
+                      >
+                        <div className="text-[10px] text-slate-400 flex items-center gap-1">
+                          <LogIn className="w-3 h-3 text-emerald-500" />
+                          <span>Giờ Check-in</span>
+                        </div>
+                        <div className="font-mono font-bold mt-1">
+                          {checkInVal || 'Chưa Check-in'}
+                        </div>
+                        {checkInVal && (
+                          <div className={cn('text-[10px] font-semibold mt-0.5', lateMins > 0 ? 'text-amber-500' : 'text-emerald-500')}>
+                            {lateMins > 0 ? `Đi trễ ${lateMins} phút` : 'Đúng giờ (≤ 08:00)'}
+                          </div>
+                        )}
+                      </div>
+
+                      <div
+                        className={cn(
+                          'p-2.5 rounded-lg border',
+                          isDarkMode ? 'bg-[#131B2E] border-[#3E4850]/50' : 'bg-white border-slate-200'
+                        )}
+                      >
+                        <div className="text-[10px] text-slate-400 flex items-center gap-1">
+                          <LogOut className="w-3 h-3 text-indigo-500" />
+                          <span>Giờ Check-out</span>
+                        </div>
+                        <div className="font-mono font-bold mt-1">
+                          {checkOutVal || 'Chưa Check-out'}
+                        </div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">
+                          Mốc tan ca chuẩn: 17:30
+                        </div>
+                      </div>
+
+                      <div
+                        className={cn(
+                          'p-2.5 rounded-lg border',
+                          isDarkMode ? 'bg-[#131B2E] border-[#3E4850]/50' : 'bg-white border-slate-200'
+                        )}
+                      >
+                        <div className="text-[10px] text-slate-400 flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-cyan-500" />
+                          <span>Tổng thời gian trực</span>
+                        </div>
+                        <div className="font-mono font-bold mt-1">
+                          {formatWorkDuration(workMins)}
+                        </div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">
+                          Định mức: 8 giờ công / ngày
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-surface-highlight/30">
+                      <span className="text-slate-400 text-[11px] block mb-1 font-semibold">
+                        Nhiệm vụ Admin phân công:
+                      </span>
+                      <div
+                        className={cn(
+                          'p-3 rounded-lg border text-xs leading-relaxed font-medium',
+                          isDarkMode
+                            ? 'bg-[#131B2E] border-[#3E4850]/50 text-slate-200'
+                            : 'bg-white border-slate-200 text-slate-800'
+                        )}
+                      >
+                        {selectedShiftDetail.specificTask}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
 
-              <div className="pt-2 border-t border-surface-highlight/30">
-                <span className="text-slate-400 text-[11px] block mb-1 font-semibold">
-                  Nhiệm vụ phân công cụ thể:
-                </span>
-                <div
-                  className={cn(
-                    'p-3 rounded-lg border text-xs leading-relaxed font-medium',
-                    isDarkMode
-                      ? 'bg-[#131B2E] border-[#3E4850]/50 text-slate-200'
-                      : 'bg-white border-slate-200 text-slate-800'
-                  )}
-                >
-                  {selectedShiftDetail.specificTask}
-                </div>
-              </div>
-            </div>
+                  {/* 2. Kết Quả Làm Việc Trong Ngày Trực (Dữ Liệu Thật DB) */}
+                  <div
+                    className={cn(
+                      'p-4 rounded-xl border space-y-3',
+                      isDarkMode ? 'bg-[#0B1326] border-[#3E4850]/60' : 'bg-slate-50 border-slate-200'
+                    )}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-400">
+                        2. Hiệu Suất & Báo Cáo Làm Việc Trong Ngày ({selectedShiftDetail.dateString})
+                      </span>
+                      {loadingWorkSummary && <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />}
+                    </div>
 
-            {/* Toàn Bộ Lịch Trực Trong Tuần Của Nhân Viên Này */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                      <div
+                        className={cn(
+                          'p-2.5 rounded-lg border',
+                          isDarkMode ? 'bg-[#131B2E] border-[#3E4850]/50' : 'bg-white border-slate-200'
+                        )}
+                      >
+                        <div className="text-[10px] text-slate-400">Nhật ký tư vấn khách</div>
+                        <div className="text-lg font-black font-mono text-blue-500 mt-0.5">
+                          {shiftWorkSummary?.consultationsLogged ?? 0}
+                        </div>
+                      </div>
+
+                      <div
+                        className={cn(
+                          'p-2.5 rounded-lg border',
+                          isDarkMode ? 'bg-[#131B2E] border-[#3E4850]/50' : 'bg-white border-slate-200'
+                        )}
+                      >
+                        <div className="text-[10px] text-slate-400">Hồ sơ tư vấn nhận</div>
+                        <div className="text-lg font-black font-mono text-indigo-500 mt-0.5">
+                          {shiftWorkSummary?.consultationsAssigned ?? 0}
+                        </div>
+                      </div>
+
+                      <div
+                        className={cn(
+                          'p-2.5 rounded-lg border',
+                          isDarkMode ? 'bg-[#131B2E] border-[#3E4850]/50' : 'bg-white border-slate-200'
+                        )}
+                      >
+                        <div className="text-[10px] text-slate-400">Hoàn cọc thẩm định</div>
+                        <div className="text-lg font-black font-mono text-emerald-500 mt-0.5">
+                          {shiftWorkSummary?.refundsReviewed ?? 0}
+                        </div>
+                      </div>
+
+                      <div
+                        className={cn(
+                          'p-2.5 rounded-lg border',
+                          isDarkMode ? 'bg-[#131B2E] border-[#3E4850]/50' : 'bg-white border-slate-200'
+                        )}
+                      >
+                        <div className="text-[10px] text-slate-400">Lái thử showroom</div>
+                        <div className="text-lg font-black font-mono text-amber-500 mt-0.5">
+                          {shiftWorkSummary
+                            ? `${shiftWorkSummary.showroomTestDrivesCompleted}/${shiftWorkSummary.showroomTestDrivesTotal}`
+                            : '0/0'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      className={cn(
+                        'p-3 rounded-lg border text-xs',
+                        isDarkMode ? 'bg-[#131B2E] border-[#3E4850]/50' : 'bg-white border-slate-200'
+                      )}
+                    >
+                      <div className="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5 mb-1">
+                        <FileText className="w-3.5 h-3.5 text-indigo-400" />
+                        <span>Báo cáo kết quả công việc khi Check-out của nhân viên:</span>
+                      </div>
+                      {noteVal ? (
+                        <p className="leading-relaxed font-medium">{noteVal}</p>
+                      ) : (
+                        <p className="text-slate-400 italic">
+                          {(shiftWorkSummary?.status || selectedShiftDetail.status) === 'VANG_MAT'
+                            ? 'Nhân viên vắng mặt trong ca này.'
+                            : 'Chưa có ghi chú báo cáo kết ca từ nhân viên.'}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
+
+            {/* 3. Toàn Bộ Lịch Trực Trong Tuần Của Nhân Viên Này */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400">
-                  Toàn Bộ Ca Trực Trong Tuần Của {selectedShiftDetail.staffName} ({staffWeekShifts.length} Ca)
+                  3. Toàn Bộ Ca Trực Trong Tuần Của {selectedShiftDetail.staffName} ({staffWeekShifts.length} Ca)
                 </h4>
                 <span className="text-[11px] font-mono text-emerald-400 font-bold">
-                  {staffWeekShifts.length * 7} giờ làm việc / tuần
+                  {staffWeekShifts.length * 8} giờ công / tuần
                 </span>
               </div>
 
               <div className="space-y-2">
                 {staffWeekShifts.map((s) => {
                   const isCurrentSelected = s.id === selectedShiftDetail.id;
+                  const sCfg = getAdminStatusBadgeConfig(s.status, s.lateMinutes || 0);
                   return (
                     <div
                       key={s.id}
@@ -1499,19 +1594,10 @@ export const StaffSchedulePage: React.FC = () => {
                       )}
                     >
                       <div className="flex items-center gap-2.5">
-                        <span className="w-16 font-mono font-bold text-slate-300 text-[11px]">
+                        <span className="w-16 font-mono font-bold text-slate-400 text-[11px]">
                           {DAY_LABELS[s.dayOfWeek]}
                         </span>
-                        <span
-                          className={cn(
-                            'px-2 py-0.5 rounded text-[10px] font-mono font-bold border',
-                            s.shiftType === 'MORNING'
-                              ? 'bg-blue-500/15 text-[#89CEFF] border-blue-500/30'
-                              : s.shiftType === 'AFTERNOON'
-                              ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                              : 'bg-purple-500/15 text-purple-400 border-purple-500/30'
-                          )}
-                        >
+                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold border bg-purple-500/15 text-purple-400 border-purple-500/30">
                           {s.shiftHours}
                         </span>
                         <span className="text-slate-400 truncate max-w-[200px] hidden sm:inline">
@@ -1520,11 +1606,7 @@ export const StaffSchedulePage: React.FC = () => {
                       </div>
 
                       <div className="flex items-center gap-2 text-[10px] font-mono">
-                        {s.status === 'IN_PROGRESS' ? (
-                          <span className="text-cyan-400 font-bold">Đang trực</span>
-                        ) : (
-                          <span className="text-emerald-400 font-medium">Đã nhận</span>
-                        )}
+                        <span className={cn('font-bold', sCfg.cls)}>{sCfg.label}</span>
                         <span className="text-slate-500">{s.dateString}</span>
                       </div>
                     </div>
