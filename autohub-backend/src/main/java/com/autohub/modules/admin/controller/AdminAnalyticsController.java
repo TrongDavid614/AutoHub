@@ -123,7 +123,7 @@ public class AdminAnalyticsController {
         List<AnalyticsOverviewDto.CarDwellItemDto> carDwells = buildCarDwellList(logs);
 
         // 6. Xu hướng hỏi đáp Trợ lý AI
-        List<AnalyticsOverviewDto.AiTrendItemDto> aiTrends = buildAiTrendList();
+        List<AnalyticsOverviewDto.AiTrendItemDto> aiTrends = buildAiTrendList(consultLogs);
 
         AnalyticsOverviewDto dto = AnalyticsOverviewDto.builder()
                 .avgDwellTimeSeconds((int) Math.round(avgDwell))
@@ -191,14 +191,25 @@ public class AdminAnalyticsController {
         return List.of();
     }
 
-    private List<AnalyticsOverviewDto.AiTrendItemDto> buildAiTrendList() {
-        List<YeuCauTuVan> requests = yeuCauTuVanRepository.findAll();
-        Map<String, Long> trendMap = requests.stream()
-                .filter(r -> r.getNoiDungCanTuVan() != null && !r.getNoiDungCanTuVan().trim().isEmpty())
+    private List<AnalyticsOverviewDto.AiTrendItemDto> buildAiTrendList(List<NhatKyTuVan> consultLogs) {
+        Map<String, Long> trendMap = consultLogs.stream()
+                .filter(c -> "AI_CHAT".equalsIgnoreCase(c.getLoaiTuongTac()) && c.getNoiDungTraoDoi() != null)
+                .map(c -> extractCustomerPrompt(c.getNoiDungTraoDoi()))
+                .filter(prompt -> prompt != null && !prompt.isEmpty())
                 .collect(Collectors.groupingBy(
-                        r -> r.getNoiDungCanTuVan().trim(),
+                        prompt -> prompt,
                         Collectors.counting()
                 ));
+
+        if (trendMap.isEmpty()) {
+            List<YeuCauTuVan> requests = yeuCauTuVanRepository.findAll();
+            trendMap = requests.stream()
+                    .filter(r -> r.getNoiDungCanTuVan() != null && !r.getNoiDungCanTuVan().trim().isEmpty())
+                    .collect(Collectors.groupingBy(
+                            r -> r.getNoiDungCanTuVan().trim(),
+                            Collectors.counting()
+                    ));
+        }
 
         if (trendMap.isEmpty()) {
             return List.of();
@@ -221,5 +232,13 @@ public class AdminAnalyticsController {
                             .build();
                 })
                 .collect(Collectors.toList());
+    }
+
+    private String extractCustomerPrompt(String exchangeContent) {
+        String firstLine = exchangeContent.split("\\R", 2)[0].trim();
+        if (firstLine.startsWith("[Khách]:")) {
+            return firstLine.substring("[Khách]:".length()).trim();
+        }
+        return firstLine;
     }
 }
