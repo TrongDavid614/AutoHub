@@ -406,9 +406,6 @@ export const SystemMonitorPage: React.FC = () => {
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
               TẤT CẢ PHÂN HỆ ĐANG HOẠT ĐỘNG
             </span>
-            <span className="px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-400 text-[10px] font-mono font-bold">
-              RBAC F24 AUDIT LEVEL
-            </span>
           </div>
           <h1 className={cn('text-xl md:text-2xl font-bold', isDarkMode ? 'text-white' : 'text-slate-900')}>
             Giám Sát Vận Hành, Nhật Ký Kiểm Toán & Cụm Trí Tuệ Nhân Tạo

@@ -92,14 +92,6 @@ export const RegistrationFeePage: React.FC = () => {
             <h1 className={cn('text-xl md:text-2xl font-bold', isDarkMode ? 'text-white' : 'text-slate-900')}>
               Quản Lý Biểu Phí Lăn Bánh & Đăng Ký Ô Tô
             </h1>
-            <span
-              className={cn(
-                'text-[10px] font-mono px-2 py-0.5 rounded-full font-bold',
-                isDarkMode ? 'bg-[#171F33] text-[#89CEFF]' : 'bg-blue-100 text-blue-700'
-              )}
-            >
-              DR25 PRICING
-            </span>
           </div>
           <p className={cn('text-sm mt-0.5', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
             Cấu hình tỷ lệ trước bạ, tiền biển số tỉnh thành và các loại phí đường bộ phục vụ công cụ Dự toán lăn bánh.
