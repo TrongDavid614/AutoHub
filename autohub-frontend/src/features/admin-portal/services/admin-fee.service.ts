@@ -72,6 +72,9 @@ export const adminFeeService = {
         configuredProvinces: 0,
         avgRegistrationTaxRate: 10.0,
         evTaxRate: 0.0,
+        kv1LicensePlateFee: 20000000,
+        kv2LicensePlateFee: 1000000,
+        configuredProvinceIds: [],
       }
     );
   },

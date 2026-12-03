@@ -32,7 +32,7 @@ export const FeeVoucherMasterPage: React.FC = () => {
                 : 'text-slate-500 hover:text-slate-800'
           )}
         >
-          Biểu Phí Lăn Bánh & Lãi Suất
+          Biểu Phí Lăn Bánh
         </button>
         <button
           type="button"

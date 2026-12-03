@@ -5,6 +5,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+import java.util.List;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -14,7 +17,7 @@ public class FeeStatsDto {
     private int configuredProvinces;
     private Double avgRegistrationTaxRate;
     private Double evTaxRate;
-    private int totalBankPartners;
-    private Double lowestInterestRate;
-    private int maxLtv;
+    private BigDecimal kv1LicensePlateFee;
+    private BigDecimal kv2LicensePlateFee;
+    private List<Long> configuredProvinceIds;
 }
