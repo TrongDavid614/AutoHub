@@ -277,6 +277,20 @@ export interface DemoMaintenanceRecord {
   createdBy: string;
 }
 
+export interface StaffCarModelOption {
+  id: number;
+  name: string;
+}
+
+export interface CreateDemoFleetCarPayload {
+  licensePlate: string;
+  carModelId?: number;
+  carModelName: string;
+  currentOdo: number;
+  lastMaintenanceDate?: string;
+  nextMaintenanceDate: string;
+}
+
 export interface DemoFleetCar {
   id: string;
   licensePlate: string;

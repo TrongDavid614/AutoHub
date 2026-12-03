@@ -11,6 +11,7 @@ import {
 import { useAdminTheme } from '@/context/AdminThemeContext';
 import { useNotificationDeepLink } from '@/hooks/useNotificationDeepLink';
 import { staffService } from '@/features/staff-operations/services/staff.service';
+import { AddDemoCarModal } from '@/features/staff-operations/components/AddDemoCarModal';
 import type { DemoFleetCar } from '@/types/staff.types';
 import { cn, compareNewestDesc } from '@/lib/utils';
 
@@ -72,6 +73,7 @@ export const FleetMaintenancePage: React.FC = () => {
   const [selectedCarForMaintenance, setSelectedCarForMaintenance] = useState<DemoFleetCar | null>(null);
   const [selectedCarForOdo, setSelectedCarForOdo] = useState<DemoFleetCar | null>(null);
   const [selectedCarForHistory, setSelectedCarForHistory] = useState<DemoFleetCar | null>(null);
+  const [isAddCarModalOpen, setIsAddCarModalOpen] = useState(false);
 
   // Maintenance form sheet state
   const [maintenanceReason, setMaintenanceReason] = useState('');
@@ -257,6 +259,7 @@ export const FleetMaintenancePage: React.FC = () => {
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => setIsAddCarModalOpen(true)}
             className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -622,6 +625,21 @@ export const FleetMaintenancePage: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+      {/* Modal thêm xe bảo dưỡng */}
+      {isAddCarModalOpen && (
+        <AddDemoCarModal
+          isOpen={isAddCarModalOpen}
+          isDarkMode={isDarkMode}
+          onClose={() => setIsAddCarModalOpen(false)}
+          onSuccess={(createdCar) => {
+            setIsAddCarModalOpen(false);
+            setFleet((prev) => [createdCar, ...prev.filter((c) => c.id !== createdCar.id)]);
+            showToast(`Đã thêm xe ${createdCar.licensePlate} vào danh sách bảo dưỡng thành công!`);
+            void fetchFleet();
+          }}
+          onError={(message) => showToast(message, 'error')}
+        />
       )}
     </div>
   );
