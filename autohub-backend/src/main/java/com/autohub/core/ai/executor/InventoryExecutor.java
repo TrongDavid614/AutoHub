@@ -45,8 +45,7 @@ public class InventoryExecutor implements AiIntentExecutor {
                     .uiBlockType("NONE")
                     .suggestedPrompts(List.of(
                             "Đặt cọc giữ chỗ " + carLabel + " 72h đợt đầu tiên",
-                            "Tư vấn phiên bản có sẵn khác",
-                            "Đăng ký lịch lái thử khi xe về"
+                            "Tư vấn phiên bản có sẵn khác"
                     ))
                     .build();
         }
@@ -59,15 +58,15 @@ public class InventoryExecutor implements AiIntentExecutor {
             sb.append("   • Địa chỉ: ").append(s.getDiaChiShowroom()).append("\n");
             sb.append("   • Tồn kho sẵn giao: **").append(s.getSoLuongKhaDung()).append(" xe** (").append(s.getTrangThaiGiao()).append(")\n\n");
         }
-        sb.append("Quý khách có thể xem chi tiết từng showroom bên dưới hoặc bấm 'Đăng Ký Lái Thử' / 'Đặt Cọc Giữ Xe 72h' để khóa xe ngay.");
+        sb.append("Quý khách có thể xem chi tiết từng showroom bên dưới hoặc chọn *'Mua xe'* / *'Đặt Cọc Giữ Xe 72h'* để xác nhận giao dịch.");
 
         return AiExecutionResult.builder()
                 .aiAnswerText(sb.toString())
                 .uiBlockType("INVENTORY_CARD")
                 .inventoryData(stocks)
                 .suggestedPrompts(List.of(
+                        "Tôi muốn mua xe " + carLabel,
                         "Đặt cọc giữ xe " + carLabel + " 72h ngay bây giờ",
-                        "Đăng ký lái thử " + carLabel + " hôm nay",
                         "Tính chi phí lăn bánh " + carLabel + " tại Hà Nội",
                         "Chính sách bảo hành xe AutoHub"
                 ))

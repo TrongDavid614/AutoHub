@@ -95,6 +95,31 @@ public class AccessoryExecutor implements AiIntentExecutor {
                         ? request.getContextAccessoryOrderCode()
                         : prompt);
         AccessoryPaymentCheckResult res = accessoryOrderTool.checkAccessoryOrderPayment(effectiveCheckInput);
+        boolean isConfirmed = request != null && Boolean.TRUE.equals(request.getTransactionConfirmed());
+
+        if (res.isFound() && !res.isPaid() && res.getVietQrUrl() != null && !isConfirmed) {
+            String summary = "Đơn hàng " + res.getMaDonHang() + " • Tổng thanh toán: " + res.getTongTien();
+            String msg = "🔐 **XÁC NHẬN TRƯỚC KHI HIỂN THỊ MÃ QR THANH TOÁN**\n\n"
+                    + "• Mã đơn hàng: **" + res.getMaDonHang() + "**\n"
+                    + "• Tổng thanh toán: **" + res.getTongTien() + "**\n\n"
+                    + "**Bạn có chắc chắn muốn xác nhận giao dịch này không?**";
+            return AiExecutionResult.builder()
+                    .aiAnswerText(msg)
+                    .retrievedContext(msg)
+                    .uiBlockType("NONE")
+                    .pendingTransaction(AiChatMessageDto.PendingTransactionDto.builder()
+                            .transactionType("ACCESSORY_PAYMENT_QR")
+                            .title("Xác nhận thanh toán đơn phụ kiện")
+                            .question("Bạn có chắc chắn muốn xác nhận giao dịch này không?")
+                            .summary(summary)
+                            .actionPrompt(prompt)
+                            .build())
+                    .recommendedAccessory(null)
+                    .recommendedVehicle(null)
+                    .suggestedPrompts(List.of("Xác nhận", "Hủy"))
+                    .build();
+        }
+
         List<String> prompts = res.isPaid()
                 ? List.of("Xem phụ kiện ô tô nổi bật", "Tôi muốn đặt phụ kiện")
                 : (res.getMaDonHang() != null
@@ -253,14 +278,63 @@ public class AccessoryExecutor implements AiIntentExecutor {
                     .build();
         }
 
-        // Gọi Tool chốt đơn thực tế vào CSDL
+        String resolvedDeliveryAddress = parsed.deliveryAddress != null
+                ? parsed.deliveryAddress
+                : (parsed.useDefaultAddress && defaultAddrStr != null ? defaultAddrStr : "địa chỉ mặc định");
+        String resolvedPaymentMethod = parsed.paymentMethod != null ? parsed.paymentMethod : "SEPAY";
+        boolean isConfirmed = request != null && Boolean.TRUE.equals(request.getTransactionConfirmed());
+
+        if (!isConfirmed) {
+            String resolvedRecipient = (parsed.recipientName != null && !parsed.recipientName.isBlank())
+                    ? parsed.recipientName
+                    : (currentUser != null && currentUser.getHoTen() != null && !currentUser.getHoTen().isBlank()
+                            ? currentUser.getHoTen()
+                            : "Khách hàng AutoHub");
+            String actionPrompt = String.format(
+                    "Đặt %s x%d, %s, %s, %s, %s",
+                    matchedItem.getTenPhuKien(),
+                    parsed.quantity,
+                    resolvedRecipient,
+                    parsed.phone,
+                    resolvedDeliveryAddress,
+                    resolvedPaymentMethod);
+            String paymentDisplay = "SEPAY".equalsIgnoreCase(resolvedPaymentMethod)
+                    ? "Chuyển khoản tự động SePay (VietQR)"
+                    : resolvedPaymentMethod;
+            String summary = matchedItem.getTenPhuKien() + " (x" + parsed.quantity + ") • "
+                    + resolvedRecipient + " • " + parsed.phone + " • " + paymentDisplay;
+            String confirmMessage = "🔐 **XÁC NHẬN GIAO DỊCH ĐẶT HÀNG PHỤ KIỆN**\n\n"
+                    + "• **Sản phẩm:** " + matchedItem.getTenPhuKien() + " (x" + parsed.quantity + ")\n"
+                    + "• **Người nhận:** " + resolvedRecipient + " — **" + parsed.phone + "**\n"
+                    + "• **Địa chỉ giao hàng:** " + resolvedDeliveryAddress + "\n"
+                    + "• **Phương thức thanh toán:** " + paymentDisplay + "\n\n"
+                    + "**Bạn có chắc chắn muốn xác nhận giao dịch này không?**";
+
+            return AiExecutionResult.builder()
+                    .aiAnswerText(confirmMessage)
+                    .retrievedContext(confirmMessage)
+                    .uiBlockType("NONE")
+                    .pendingTransaction(AiChatMessageDto.PendingTransactionDto.builder()
+                            .transactionType("ACCESSORY_ORDER")
+                            .title("Xác nhận đặt hàng phụ kiện")
+                            .question("Bạn có chắc chắn muốn xác nhận giao dịch này không?")
+                            .summary(summary)
+                            .actionPrompt(actionPrompt)
+                            .build())
+                    .recommendedAccessory(cardDto)
+                    .recommendedVehicle(null)
+                    .suggestedPrompts(List.of("Xác nhận", "Hủy"))
+                    .build();
+        }
+
+        // Gọi Tool chốt đơn thực tế vào CSDL sau khi khách hàng đã xác nhận
         OrderActionResult orderRes = accessoryOrderTool.createAccessoryOrder(
                 matchedItem.getTenPhuKien(),
                 parsed.quantity,
                 parsed.recipientName,
                 parsed.phone,
                 parsed.deliveryAddress != null ? parsed.deliveryAddress : (parsed.useDefaultAddress ? "địa chỉ mặc định" : null),
-                parsed.paymentMethod != null ? parsed.paymentMethod : "COD",
+                resolvedPaymentMethod,
                 "Đặt hàng trực tiếp qua Trợ lý AI AutoHub");
 
         if (!orderRes.isSuccess()) {

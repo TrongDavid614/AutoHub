@@ -29,5 +29,13 @@ public class AiChatRequest {
 
     private String contextAccessoryOrderCode;
 
+    private Boolean transactionConfirmed;
+
+    private Boolean transactionCancelled;
+
+    private String pendingTransactionType;
+
+    private String pendingTransactionPrompt;
+
     private String sessionId;
 }

@@ -20,6 +20,7 @@ public class AiExecutionResult {
     private String uiBlockType; // "CAR_CARD", "ROLLOUT_TABLE", "INVENTORY_CARD", "ACCESSORY_LIST", "DEPOSIT_POLICY", "NONE"
     private AiChatMessageDto.AiRecommendedVehicleDto recommendedVehicle;
     private AiChatMessageDto.AiRecommendedAccessoryDto recommendedAccessory;
+    private AiChatMessageDto.PendingTransactionDto pendingTransaction;
     private RolloutCalculationResult rolloutFeeData;
     private List<InventoryStockDetail> inventoryData;
     private List<String> suggestedPrompts;

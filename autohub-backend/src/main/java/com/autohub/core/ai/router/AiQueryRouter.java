@@ -100,6 +100,31 @@ public class AiQueryRouter {
         }
 
         String pLower = rawPrompt.toLowerCase();
+
+        if (request != null && Boolean.TRUE.equals(request.getTransactionConfirmed())
+                && request.getPendingTransactionType() != null && !request.getPendingTransactionType().isBlank()) {
+            String pType = request.getPendingTransactionType().trim().toUpperCase();
+            String effectivePrompt = (request.getPendingTransactionPrompt() != null && !request.getPendingTransactionPrompt().isBlank())
+                    ? request.getPendingTransactionPrompt()
+                    : rawPrompt;
+            if (pType.contains("ACCESSORY")) {
+                return new AiRouteDecision(AiIntent.ACCESSORY_COMPATIBILITY, null, null, null, null, null,
+                        null, effectivePrompt, "DEFAULT", 0.99);
+            }
+            if (pType.contains("DEPOSIT")) {
+                return new AiRouteDecision(AiIntent.DEPOSIT_POLICY_72H, request.getContextCarName(), null, null, null, null,
+                        null, effectivePrompt, "DEFAULT", 0.99, request.getContextCarId());
+            }
+            if (pType.contains("TEST_DRIVE")) {
+                return new AiRouteDecision(AiIntent.BOOK_TEST_DRIVE, request.getContextCarName(), null, null, null, null,
+                        null, effectivePrompt, "DEFAULT", 0.99, request.getContextCarId());
+            }
+            if (pType.contains("CAR_PURCHASE") || pType.contains("PURCHASE")) {
+                return new AiRouteDecision(AiIntent.CAR_CONSULTATION, request.getContextCarName(), null, null, null, null,
+                        null, effectivePrompt, "DEFAULT", 0.99, request.getContextCarId());
+            }
+        }
+
         boolean isCarOrPolicySwitch = isExplicitCarOrPolicySwitch(pLower);
 
         if (!isCarOrPolicySwitch && request != null) {
@@ -148,7 +173,9 @@ public class AiQueryRouter {
                     .entity(AiRouteDecision.class);
 
             if (decision != null && decision.intent() != null) {
-                boolean hasTestDriveKeyword = pLower.contains("lái thử") || pLower.contains("chạy thử") || pLower.contains("test drive");
+                boolean hasTestDriveKeyword = pLower.contains("lái thử") || pLower.contains("chạy thử")
+                        || pLower.contains("test drive") || pLower.contains("đặt lịch hẹn lái")
+                        || pLower.contains("lịch hẹn lái xe");
                 if (isAccessoryOrderPaymentCheck(pLower)) {
                     log.info("[AI Router] Phát hiện kiểm tra thanh toán/đơn hàng phụ kiện -> chuyển hướng sang ACCESSORY_COMPATIBILITY");
                     return new AiRouteDecision(
@@ -226,7 +253,9 @@ public class AiQueryRouter {
         }
 
         // 4.0a. Kiểm tra Thanh toán / Đặt hàng Phụ kiện (AH-ACC-..., đơn phụ kiện, hoặc từ khóa phụ kiện + SePay/COD)
-        boolean hasTestDriveKeyword = pLower.contains("lái thử") || pLower.contains("chạy thử") || pLower.contains("test drive");
+        boolean hasTestDriveKeyword = pLower.contains("lái thử") || pLower.contains("chạy thử")
+                || pLower.contains("test drive") || pLower.contains("đặt lịch hẹn lái")
+                || pLower.contains("lịch hẹn lái xe");
         if (isAccessoryOrderPaymentCheck(pLower)
                 || (!hasTestDriveKeyword && !pLower.contains("cọc") && !pLower.contains("dep-") && isAccessoryQuery(prompt))) {
             return new AiRouteDecision(
@@ -495,6 +524,8 @@ public class AiQueryRouter {
         return pLower.contains("lái thử")
                 || pLower.contains("chạy thử")
                 || pLower.contains("test drive")
+                || pLower.contains("đặt lịch hẹn lái")
+                || pLower.contains("lịch hẹn lái xe")
                 || pLower.contains("đặt cọc")
                 || pLower.contains("cọc xe")
                 || pLower.contains("dep-")

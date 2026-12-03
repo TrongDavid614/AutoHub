@@ -26,6 +26,7 @@ public class AiChatMessageDto {
     private List<com.autohub.core.ai.tools.InventoryCheckTool.InventoryStockDetail> inventoryData;
     private AiRecommendedVehicleDto recommendedVehicle;
     private AiRecommendedAccessoryDto recommendedAccessory;
+    private PendingTransactionDto pendingTransaction;
     private List<String> suggestedPrompts;
 
     @Data
@@ -81,5 +82,17 @@ public class AiChatMessageDto {
         private List<String> benefits;
         private String sku;
         private String imageUrl;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class PendingTransactionDto {
+        private String transactionType;
+        private String title;
+        private String question;
+        private String summary;
+        private String actionPrompt;
     }
 }
