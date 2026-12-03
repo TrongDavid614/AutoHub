@@ -85,29 +85,35 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
 }) => {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
 
-    const handleMouseDown = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        onClose();
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (containerRef.current && target instanceof Node && !containerRef.current.contains(target)) {
+        onCloseRef.current();
       }
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
       }
     };
 
-    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   useEffect(() => {
     if (items.length === 0) return;
