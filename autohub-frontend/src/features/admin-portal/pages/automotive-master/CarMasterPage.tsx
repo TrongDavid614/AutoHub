@@ -72,7 +72,7 @@ export const CarMasterPage: React.FC = () => {
             'text-sm mt-0.5',
             isDarkMode ? 'text-[#88929B]' : 'text-slate-500'
           )}>
-            Quản trị thông số kỹ thuật xe ô tô, đội xe Demo trải nghiệm và nhúng vector vào Vector Database phục vụ Trợ lý AI OpenRouter API.
+            Quản trị thông số kỹ thuật xe ô tô, đội xe Demo trải nghiệm và đồng bộ dữ liệu thực tế cho Trợ lý AI AutoHub (Google Gemini).
           </p>
         </div>
 
@@ -94,7 +94,7 @@ export const CarMasterPage: React.FC = () => {
             ) : (
               <Sparkles className="w-4 h-4 text-blue-500" />
             )}
-            <span>{isSyncing ? 'Đang băm nhỏ & Vector hóa...' : '⚡ Đồng Bộ Vector DB Cho AI'}</span>
+            <span>{isSyncing ? 'Đang kiểm tra dữ liệu AI...' : '⚡ Kiểm Tra Dữ Liệu AI'}</span>
           </button>
 
           {/* Add New Car Button */}
@@ -120,9 +120,9 @@ export const CarMasterPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0" />
             <span>
-              <strong>Đồng bộ thành công:</strong>{' '}
+              <strong>Kiểm tra thành công:</strong>{' '}
               {syncResult?.message ||
-                'Đã băm nhỏ các phiên bản cấu hình và nhúng vector vào Vector Database trong 18ms. Trợ lý AI OpenRouter đã đồng bộ dữ liệu mới nhất!'}
+                'Đã kiểm tra dữ liệu thực tế cho Trợ lý AI AutoHub (Google Gemini) thành công!'}
             </span>
           </div>
         </div>
@@ -212,7 +212,7 @@ export const CarMasterPage: React.FC = () => {
                 <th className="py-3 px-4 font-semibold text-right">Giá Niêm Yết</th>
                 <th className="py-3 px-4 font-semibold text-right">Mức Cọc 72h</th>
                 <th className="py-3 px-4 font-semibold text-center">Xe Demo</th>
-                <th className="py-3 px-4 font-semibold text-center">Vector AI Status</th>
+                <th className="py-3 px-4 font-semibold text-center">Trạng Thái AI</th>
                 <th className="py-3 px-4 font-semibold text-center">Trạng Thái</th>
                 <th className="py-3 px-4 font-semibold text-center">Thao Tác</th>
               </tr>
@@ -420,17 +420,26 @@ export const CarMasterPage: React.FC = () => {
                       </span>
                     </td>
 
-                    {/* Vector AI Status */}
+                    {/* AI Tools Status */}
                     <td className="py-3 px-4 text-center">
                       <span
                         className={cn(
                           'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono border',
-                          isDarkMode
-                            ? 'bg-[#0D2818] border-emerald-500/40 text-emerald-400'
-                            : 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                          car.isVectorSynced
+                            ? isDarkMode
+                              ? 'bg-[#0D2818] border-emerald-500/40 text-emerald-400'
+                              : 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                            : isDarkMode
+                              ? 'bg-slate-900/80 border-slate-700 text-slate-400'
+                              : 'bg-slate-100 border-slate-300 text-slate-600'
                         )}
                       >
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        <span
+                          className={cn(
+                            'w-1.5 h-1.5 rounded-full',
+                            car.isVectorSynced ? 'bg-emerald-500' : 'bg-slate-400'
+                          )}
+                        />
                         {car.vectorStatus}
                       </span>
                     </td>

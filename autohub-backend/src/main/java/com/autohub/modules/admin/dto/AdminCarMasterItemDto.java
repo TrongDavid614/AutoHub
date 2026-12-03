@@ -29,7 +29,7 @@ public class AdminCarMasterItemDto {
     private BigDecimal rawDeposit;
     private String demoCount; // 3 Xe sẵn sàng
     private Integer demoCountNumber;
-    private String vectorStatus; // Đã Đồng Bộ Vector (18ms)
+    private String vectorStatus; // Khả dụng cho AI Tools / Tạm ẩn khỏi AI
     private Boolean isVectorSynced;
     private Integer vectorLatencyMs;
     private LocalDateTime lastVectorSyncAt;
