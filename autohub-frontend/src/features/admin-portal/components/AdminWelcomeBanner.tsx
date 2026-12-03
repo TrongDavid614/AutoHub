@@ -21,12 +21,12 @@ export const AdminWelcomeBanner: React.FC<AdminWelcomeBannerProps> = ({
     setSyncSuccessMsg(null);
     try {
       const res = await adminCarService.syncVectorDb();
-      setSyncSuccessMsg(res.message || 'Đã đồng bộ vector database cho AI thành công!');
+      setSyncSuccessMsg(res.message || 'Đã kiểm tra dữ liệu AI thành công!');
       setTimeout(() => setSyncSuccessMsg(null), 6000);
     } catch (err: unknown) {
-      console.error('Vector sync error:', err);
-      const msg = err instanceof Error ? err.message : 'Lỗi đồng bộ vector database cho AI';
-      setSyncSuccessMsg('Đồng bộ thất bại: ' + msg);
+      console.error('AI data check error:', err);
+      const msg = err instanceof Error ? err.message : 'Lỗi kiểm tra dữ liệu AI';
+      setSyncSuccessMsg('Kiểm tra thất bại: ' + msg);
       setTimeout(() => setSyncSuccessMsg(null), 6000);
     } finally {
       setIsSyncingVector(false);
@@ -52,10 +52,10 @@ export const AdminWelcomeBanner: React.FC<AdminWelcomeBannerProps> = ({
             onClick={handleSyncVector}
             disabled={isSyncingVector}
             className="h-9 inline-flex items-center gap-2 px-3.5 rounded-lg text-xs font-medium bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--text)] border border-[var(--line-strong)] transition-colors disabled:opacity-50 cursor-pointer shrink-0"
-            title="Đồng bộ dữ liệu thông số xe cho trợ lý tư vấn"
+            title="Kiểm tra dữ liệu thông số xe cho trợ lý tư vấn AI"
           >
             <RefreshCw className={cn('w-3.5 h-3.5 text-[var(--accent)]', isSyncingVector && 'animate-spin')} />
-            <span>{isSyncingVector ? 'Đang đồng bộ...' : 'Đồng bộ dữ liệu AI'}</span>
+            <span>{isSyncingVector ? 'Đang kiểm tra...' : 'Kiểm tra dữ liệu AI'}</span>
           </button>
 
           <button
