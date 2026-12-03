@@ -123,7 +123,11 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
     return () => window.clearInterval(timer);
   }, [items.length]);
 
-  const hasUnseenItems = items.some((item) => !seenIds.has(item.id));
+  const unreadCount = items.reduce(
+    (total, item) => (seenIds.has(item.id) ? total : total + 1),
+    0
+  );
+  const hasUnseenItems = unreadCount > 0;
 
   return (
     <div ref={containerRef} className="relative">
@@ -139,9 +143,9 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
         aria-expanded={isOpen}
       >
         <Bell className={cn('w-4 h-4', hasNewAlert && 'animate-bounce text-[var(--accent)]')} />
-        {count > 0 && (
+        {unreadCount > 0 && (
           <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--status-danger)] text-white text-[11px] font-semibold flex items-center justify-center tabular-nums">
-            {count}
+            {unreadCount}
           </span>
         )}
       </button>
@@ -162,7 +166,7 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
                 onClick={onMarkAllSeen}
                 disabled={!hasUnseenItems}
                 className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent)] hover:underline disabled:opacity-40 disabled:no-underline cursor-pointer disabled:cursor-default shrink-0"
-                title="Tắt chấm mới (không làm giảm số việc chờ xử lý)"
+                title="Đánh dấu tất cả thông báo là đã xem"
               >
                 <CheckCheck className="w-3.5 h-3.5" />
                 <span>Đã xem</span>
