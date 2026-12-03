@@ -138,7 +138,12 @@ public class AdminAnalyticsController {
             String[] favColors = {"Đỏ Crimson", "Trắng Gravity", "Xanh Frozen", "Đen Deep"};
             int idx = 0;
 
-            for (Map.Entry<Long, Integer> entry : dwellByCarId.entrySet()) {
+            List<Map.Entry<Long, Integer>> topEntries = dwellByCarId.entrySet().stream()
+                    .sorted(Map.Entry.<Long, Integer>comparingByValue().reversed())
+                    .limit(4)
+                    .toList();
+
+            for (Map.Entry<Long, Integer> entry : topEntries) {
                 String carName = carNameMap.getOrDefault(entry.getKey(), "Xe #" + entry.getKey());
                 int seconds = entry.getValue();
                 int minutes = seconds / 60;
@@ -154,7 +159,6 @@ public class AdminAnalyticsController {
                         .favColor(favColors[idx % favColors.length])
                         .build());
                 idx++;
-                if (result.size() >= 4) break;
             }
             return result;
         }
