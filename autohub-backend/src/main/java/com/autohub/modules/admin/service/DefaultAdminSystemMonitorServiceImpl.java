@@ -1,5 +1,11 @@
 package com.autohub.modules.admin.service;
 
+import com.autohub.core.accessory.entity.DonHangPhuKien;
+import com.autohub.core.accessory.repository.DonHangPhuKienRepository;
+import com.autohub.core.accessory.repository.PhuKienRepository;
+import com.autohub.core.car.repository.PhienBanXeRepository;
+import com.autohub.core.deposit.entity.PhieuDatCoc;
+import com.autohub.core.deposit.repository.PhieuDatCocRepository;
 import com.autohub.core.deposit.scheduler.DepositExpirationScheduler;
 import com.autohub.modules.admin.dto.*;
 import jakarta.annotation.PostConstruct;
@@ -31,6 +37,10 @@ public class DefaultAdminSystemMonitorServiceImpl implements AdminSystemMonitorS
 
     private final SystemAutomationScheduler automationScheduler;
     private final DepositExpirationScheduler depositExpirationScheduler;
+    private final PhienBanXeRepository phienBanXeRepository;
+    private final PhuKienRepository phuKienRepository;
+    private final PhieuDatCocRepository phieuDatCocRepository;
+    private final DonHangPhuKienRepository donHangPhuKienRepository;
 
     @Value("${spring.ai.openai.api-key:${GEMINI_API_KEY:}}")
     private String geminiApiKey;
@@ -40,6 +50,12 @@ public class DefaultAdminSystemMonitorServiceImpl implements AdminSystemMonitorS
 
     @Value("${spring.ai.openai.chat.options.model:${AI_MODEL:gemini-2.5-flash}}")
     private String aiModel;
+
+    @Value("${sepay.api-token:${SEPAY_API_TOKEN:}}")
+    private String sepayApiToken;
+
+    @Value("${sepay.sandbox-mode:${SEPAY_SANDBOX_MODE:true}}")
+    private boolean sepaySandboxMode;
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private final List<SystemAuditLogDto> auditLogStore = new CopyOnWriteArrayList<>();
@@ -178,21 +194,69 @@ public class DefaultAdminSystemMonitorServiceImpl implements AdminSystemMonitorS
                 .lastChecked(lastProbeTime.format(DateTimeFormatter.ofPattern("HH:mm:ss")))
                 .build();
 
+        long dbStartMs = System.currentTimeMillis();
+        int totalAiCatalogCount = 0;
+        String dbStatus = "CONNECTED";
+        try {
+            totalAiCatalogCount = (int) (phienBanXeRepository.count() + phuKienRepository.count());
+        } catch (Exception ex) {
+            dbStatus = "DEGRADED";
+            log.warn("[SystemMonitor] Lỗi truy vấn AutoHubDB: {}", ex.getMessage());
+        }
+        int dbLatencyMs = (int) Math.max(System.currentTimeMillis() - dbStartMs, 1);
+
         SystemMonitorHealthDto.VectorDbHealthDto vectorDb = SystemMonitorHealthDto.VectorDbHealthDto.builder()
-                .engine("SimpleVectorStore (Gemini Embedding RAG)")
-                .status("CONNECTED")
-                .indexedEmbeddingsCount(1250)
-                .queryLatencyMs(18)
-                .lastSync("02:00:00 Hôm nay")
+                .engine("Spring AI Tools (SQL Server AutoHubDB)")
+                .status(dbStatus)
+                .indexedEmbeddingsCount(totalAiCatalogCount)
+                .queryLatencyMs(dbLatencyMs)
+                .lastSync(LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")))
                 .build();
+
+        boolean hasSepayToken = sepayApiToken != null && !sepayApiToken.isBlank();
+        LocalDateTime since24h = LocalDateTime.now().minusHours(24);
+        int processed24h = 0;
+        LocalDateTime latestWebhookTime = null;
+
+        try {
+            List<PhieuDatCoc> deposits = phieuDatCocRepository.findAll();
+            for (PhieuDatCoc d : deposits) {
+                if (d.getThoiGianThanhToan() != null) {
+                    if (d.getThoiGianThanhToan().isAfter(since24h)) {
+                        processed24h++;
+                    }
+                    if (latestWebhookTime == null || d.getThoiGianThanhToan().isAfter(latestWebhookTime)) {
+                        latestWebhookTime = d.getThoiGianThanhToan();
+                    }
+                }
+            }
+
+            List<DonHangPhuKien> orders = donHangPhuKienRepository.findAll();
+            for (DonHangPhuKien o : orders) {
+                if (o.getThoiGianThanhToan() != null) {
+                    if (o.getThoiGianThanhToan().isAfter(since24h)) {
+                        processed24h++;
+                    }
+                    if (latestWebhookTime == null || o.getThoiGianThanhToan().isAfter(latestWebhookTime)) {
+                        latestWebhookTime = o.getThoiGianThanhToan();
+                    }
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("[SystemMonitor] Lỗi thống kê giao dịch SePay 24h: {}", ex.getMessage());
+        }
+
+        String lastWebhookStr = latestWebhookTime != null
+                ? latestWebhookTime.format(DateTimeFormatter.ofPattern("HH:mm:ss"))
+                : "Chưa có GD";
 
         SystemMonitorHealthDto.PaymentGatewayHealthDto payment = SystemMonitorHealthDto.PaymentGatewayHealthDto.builder()
                 .name("SePay Webhook Gateway (my.sepay.vn)")
-                .status("LIVE")
-                .securityMethod("HMAC-SHA512 Verified")
-                .uptimePercent(99.98)
-                .processed24h(24)
-                .lastWebhookAt(LocalDateTime.now().minusMinutes(18).format(DateTimeFormatter.ofPattern("HH:mm:ss")))
+                .status(hasSepayToken ? "LIVE" : "DEGRADED")
+                .securityMethod(sepaySandboxMode ? "API Token • Sandbox" : "API Token • Production")
+                .uptimePercent(hasSepayToken ? 100.0 : 0.0)
+                .processed24h(processed24h)
+                .lastWebhookAt(lastWebhookStr)
                 .build();
 
         List<SystemMonitorHealthDto.CronJobHealthDto> cronJobs = List.of(
