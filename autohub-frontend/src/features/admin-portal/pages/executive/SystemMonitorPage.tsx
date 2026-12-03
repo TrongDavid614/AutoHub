@@ -558,16 +558,16 @@ export const SystemMonitorPage: React.FC = () => {
             </div>
             <div className="min-w-0 flex-1">
               <div className={cn('text-sm font-bold truncate', isDarkMode ? 'text-white' : 'text-slate-900')}>
-                Vector Store Seam
+                Spring AI • AutoHubDB
               </div>
               <div className={cn('text-[11px] font-mono truncate', isDarkMode ? 'text-[#88929B]' : 'text-slate-500')}>
-                {health.vectorDb.indexedEmbeddingsCount.toLocaleString()} Embeddings Sync
+                {health.vectorDb.indexedEmbeddingsCount.toLocaleString('vi-VN')} Dữ liệu Xe & Phụ kiện
               </div>
             </div>
           </div>
           <div className="pt-1 flex items-center justify-between text-[11px] font-mono border-t border-surface-highlight/30">
-            <span className="text-emerald-500 font-bold">Độ trễ RAG: {health.vectorDb.queryLatencyMs}ms</span>
-            <span className="text-slate-400 text-[10px]">Đã đồng bộ</span>
+            <span className="text-emerald-500 font-bold">Độ trễ DB: {health.vectorDb.queryLatencyMs}ms</span>
+            <span className="text-slate-400 text-[10px]">{health.vectorDb.lastSync || 'Thời gian thực'}</span>
           </div>
         </div>
 
