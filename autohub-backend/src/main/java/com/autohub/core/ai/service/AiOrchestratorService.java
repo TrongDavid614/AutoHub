@@ -79,8 +79,8 @@ public class AiOrchestratorService {
         // 0. TELEMETRY: Phân tích hành vi duyệt web trong phiên hiện tại để cá nhân hóa
         String telemetryContext = extractTelemetryContext(request);
 
-        // 1. ROUTER: Định tuyến ý định qua Spring AI Structured Output
-        AiRouteDecision decision = aiQueryRouter.routeUserPrompt(prompt);
+        // 1. ROUTER: Định tuyến ý định qua Spring AI Structured Output (có kèm ngữ cảnh hội thoại)
+        AiRouteDecision decision = aiQueryRouter.routeUserPrompt(request);
         log.info("[AiOrchestrator] Quyết định điều hướng: Intent={}, sortOrder={}", decision.intent(),
                 decision.sortOrder());
 
@@ -124,15 +124,21 @@ public class AiOrchestratorService {
 
         // 3. EXECUTION: Thực thi nghiệp vụ trên SQL Server AutoHubDB & chuẩn bị
         // Generative UI block
-        AiExecutionResult result = executor.execute(finalDecision, prompt);
+        AiExecutionResult result = executor.execute(finalDecision, request);
         // 4. LLM SYNTHESIS: Sử dụng Gemini để tổng hợp câu trả lời
         String finalAnswer = null;
         if (finalDecision.intent() == AiIntent.BOOK_TEST_DRIVE
                 || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("Mã phiếu cọc"))
                 || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("![Mã VietQR"))
                 || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("ĐĂNG KÝ LỊCH HẸN LÁI THỬ THÀNH CÔNG"))
-                || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("XÁC NHẬN THANH TOÁN SEPAY THÀNH CÔNG"))) {
-            // Đối với giao dịch (Lái thử hoặc Lập phiếu cọc/Thanh toán SePay): Dùng trực tiếp dữ liệu từ Executor để bảo đảm mã CSDL và ảnh VietQR chuẩn 100%
+                || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("XÁC NHẬN THANH TOÁN SEPAY THÀNH CÔNG"))
+                || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("ĐẶT HÀNG PHỤ KIỆN THÀNH CÔNG"))
+                || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("ĐÃ THÊM PHỤ KIỆN VÀO GIỎ HÀNG"))
+                || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("XÁC NHẬN THANH TOÁN ĐƠN PHỤ KIỆN"))
+                || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("THÔNG TIN ĐẶT HÀNG PHỤ KIỆN"))
+                || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("CHỌN PHỤ KIỆN ĐỂ ĐẶT HÀNG"))
+                || (result.getAiAnswerText() != null && result.getAiAnswerText().contains("Mã đơn hàng:"))) {
+            // Đối với giao dịch (Lái thử, Phiếu cọc, Đặt hàng phụ kiện/Giỏ hàng, VietQR): Dùng trực tiếp dữ liệu từ Executor để bảo đảm mã CSDL và ảnh VietQR chuẩn 100%
             finalAnswer = result.getAiAnswerText();
         } else {
             try {

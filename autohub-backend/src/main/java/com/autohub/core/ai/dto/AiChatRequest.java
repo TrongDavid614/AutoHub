@@ -21,5 +21,13 @@ public class AiChatRequest {
 
     private String contextCarName;
 
+    private Long contextAccessoryId;
+
+    private String contextAccessoryName;
+
+    private Boolean awaitingAccessoryOrder;
+
+    private String contextAccessoryOrderCode;
+
     private String sessionId;
 }
