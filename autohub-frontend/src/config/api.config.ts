@@ -69,6 +69,8 @@ export const API_CONFIG = {
       STOCK_TRANSFERS: '/staff/stocks/transfers',
       SCHEDULES: '/staff/schedules',
       SCHEDULES_WEEKLY: '/staff/schedules/weekly',
+      SCHEDULES_SWAP_OPTIONS: '/staff/schedules/swap-options',
+      SCHEDULES_SWAP_REQUESTS: '/staff/schedules/swap-requests',
       PROFILE: '/staff/profile',
       PROFILE_PASSWORD: '/staff/profile/password',
     },

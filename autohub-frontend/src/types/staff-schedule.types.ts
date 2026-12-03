@@ -68,16 +68,26 @@ export interface AdminShiftWorkSummary {
 
 export interface SwapRequest {
   id: string;
+  numericId?: number;
+  showroomId?: number | null;
+  showroomName?: string;
+  requesterId?: number;
   requesterName: string;
   requesterCode: string;
+  requesterScheduleId?: number | null;
   currentDate: string;
   currentShift: string;
+  targetStaffId?: number;
   targetStaffName: string;
   targetStaffCode: string;
+  targetScheduleId?: number | null;
   targetDate: string;
   targetShift: string;
+  swapMode?: 'SWAP_TWO_WAY' | 'TRANSFER_ONE_WAY' | string;
   reason: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  createdAt?: string;
+  decidedAt?: string | null;
 }
 
 export interface StaffScheduleStats {

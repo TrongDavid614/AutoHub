@@ -57,16 +57,26 @@ interface BackendStaffOptionDto {
 
 interface BackendSwapDto {
   id: string;
+  numericId?: number;
+  showroomId?: number | null;
+  showroomName?: string;
+  requesterId?: number;
   requesterName: string;
   requesterCode: string;
+  requesterScheduleId?: number | null;
   currentDate: string;
   currentShift: string;
+  targetStaffId?: number;
   targetStaffName: string;
   targetStaffCode: string;
+  targetScheduleId?: number | null;
   targetDate: string;
   targetShift: string;
+  swapMode?: string;
   reason: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  createdAt?: string;
+  decidedAt?: string | null;
 }
 
 function mapToShiftAssignment(dto: BackendScheduleDto): ShiftAssignment {
@@ -223,10 +233,10 @@ export const adminStaffScheduleService = {
     };
   },
 
-  async getSwapRequests(signal?: AbortSignal): Promise<SwapRequest[]> {
+  async getSwapRequests(showroomId?: number | null, signal?: AbortSignal): Promise<SwapRequest[]> {
     const res = await axiosClient.get<unknown, ApiResponse<BackendSwapDto[]>>(
       API_CONFIG.ENDPOINTS.ADMIN.STAFF_SCHEDULES_SWAP,
-      { signal }
+      { params: showroomId && showroomId > 0 ? { showroomId } : {}, signal }
     );
     return res.data || [];
   },

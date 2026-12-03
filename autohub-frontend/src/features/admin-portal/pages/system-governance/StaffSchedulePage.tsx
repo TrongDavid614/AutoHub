@@ -120,6 +120,41 @@ function formatYYYYMMDD(d: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+function getDayAssignability(isoDate: string, nowDate: Date): {
+  assignable: boolean;
+  isUrgentToday: boolean;
+  reason: string;
+} {
+  const todayIso = formatYYYYMMDD(nowDate);
+  if (isoDate < todayIso) {
+    return {
+      assignable: false,
+      isUrgentToday: false,
+      reason: 'Không thể thêm nhân viên trực vào ngày trong quá khứ',
+    };
+  }
+  if (isoDate === todayIso) {
+    const mins = nowDate.getHours() * 60 + nowDate.getMinutes();
+    if (mins >= 17 * 60 + 30) {
+      return {
+        assignable: false,
+        isUrgentToday: false,
+        reason: 'Đã qua 17:30 (hết Ca Hành Chính hôm nay), không thể thêm ca hôm nay',
+      };
+    }
+    return {
+      assignable: true,
+      isUrgentToday: true,
+      reason: 'Đang trong Ca Hành Chính hôm nay (trước 17:30) — Cho phép phân công bổ sung gấp',
+    };
+  }
+  return {
+    assignable: true,
+    isUrgentToday: false,
+    reason: '',
+  };
+}
+
 const DAY_LABELS = [
   'Thứ Hai',
   'Thứ Ba',
@@ -139,22 +174,36 @@ export const StaffSchedulePage: React.FC = () => {
 
   // Week Reference State (tracks actual Monday of the active week)
   const [currentMonday, setCurrentMonday] = useState<Date>(() => getMonday(new Date()));
+  const [nowDate, setNowDate] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowDate(new Date());
+    }, 15000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Active dates in the week
   const weekDays = useMemo(() => {
+    const todayIso = formatYYYYMMDD(nowDate);
     return Array.from({ length: 7 }, (_, i) => {
       const d = new Date(currentMonday);
       d.setDate(currentMonday.getDate() + i);
-      const isToday = formatYYYYMMDD(d) === formatYYYYMMDD(new Date());
+      const isoDate = formatYYYYMMDD(d);
+      const isToday = isoDate === todayIso;
+      const assignCheck = getDayAssignability(isoDate, nowDate);
       return {
         index: i,
         label: DAY_LABELS[i],
         dateStr: formatDDMMYYYY(d),
-        isoDate: formatYYYYMMDD(d),
+        isoDate,
         isToday,
+        assignable: assignCheck.assignable,
+        isUrgentToday: assignCheck.isUrgentToday,
+        assignDisabledReason: assignCheck.reason,
       };
     });
-  }, [currentMonday]);
+  }, [currentMonday, nowDate]);
 
   const currentWeekNumber = useMemo(() => getWeekNumber(currentMonday), [currentMonday]);
 
@@ -303,7 +352,7 @@ export const StaffSchedulePage: React.FC = () => {
           startDate: startDateStr,
           endDate: endDateStr,
         }),
-        adminStaffScheduleService.getSwapRequests(),
+        adminStaffScheduleService.getSwapRequests(showroomIdParam),
       ]);
 
       if (schedRes.status === 'fulfilled') {
@@ -376,6 +425,29 @@ export const StaffSchedulePage: React.FC = () => {
     });
   }, [shifts, selectedShowroom, selectedShiftTypeFilter, selectedRoleFilter, searchKeyword]);
 
+  const filteredSwapRequests = useMemo(() => {
+    return swapRequests.filter((req) => {
+      if (selectedShowroom !== 'ALL') {
+        const expectedSrId = Number(selectedShowroom.replace(/\D/g, ''));
+        if (expectedSrId > 0 && req.showroomId && req.showroomId !== expectedSrId) {
+          return false;
+        }
+      }
+      if (searchKeyword.trim()) {
+        const q = searchKeyword.trim().toLowerCase();
+        const match =
+          req.id.toLowerCase().includes(q) ||
+          req.requesterName.toLowerCase().includes(q) ||
+          req.requesterCode.toLowerCase().includes(q) ||
+          req.targetStaffName.toLowerCase().includes(q) ||
+          req.targetStaffCode.toLowerCase().includes(q) ||
+          req.reason.toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [swapRequests, selectedShowroom, searchKeyword]);
+
   // Shifts of staff in week for detail view
   const staffWeekShifts = useMemo(() => {
     if (!selectedShiftDetail) return [];
@@ -412,6 +484,14 @@ export const StaffSchedulePage: React.FC = () => {
 
   // Open Quick Add Modal
   const handleOpenAssignModal = (dayIndex: number, _defaultShift: ShiftType = 'FULL_DAY') => {
+    const dayObj = weekDays[dayIndex];
+    if (!dayObj || !dayObj.assignable) {
+      showToast(
+        dayObj?.assignDisabledReason || 'Không thể phân công ca vào ngày đã qua hoặc sau 17:30 hôm nay.',
+        'ERROR'
+      );
+      return;
+    }
     setModalTargetDay(dayIndex);
     setTaskNoteForAssign('');
     const currentSrObj = showrooms.find((s) => s.id === selectedShowroom);
@@ -425,13 +505,20 @@ export const StaffSchedulePage: React.FC = () => {
   // Submit Shift Assignment
   const handleSaveAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
+    const targetDayInfo = weekDays[modalTargetDay];
+    if (!targetDayInfo || !targetDayInfo.assignable) {
+      showToast(
+        targetDayInfo?.assignDisabledReason || 'Không thể phân công ca vào ngày không hợp lệ.',
+        'ERROR'
+      );
+      return;
+    }
+
     const staff = filteredStaffForAssign.find((s) => s.id === selectedStaffForAssign);
     if (!staff) {
       showToast('Vui lòng chọn nhân viên thuộc chi nhánh này!', 'ERROR');
       return;
     }
-
-    const targetDayInfo = weekDays[modalTargetDay];
 
     try {
       const created = await adminStaffScheduleService.createSchedule({
@@ -479,28 +566,35 @@ export const StaffSchedulePage: React.FC = () => {
   // Handle Swap Request Approval
   const handleApproveSwap = async (id: string, req: SwapRequest) => {
     try {
-      await adminStaffScheduleService.approveSwapRequest(id);
+      const updated = await adminStaffScheduleService.approveSwapRequest(id);
       setSwapRequests((prev) =>
-        prev.map((r) => (r.id === id ? { ...r, status: 'APPROVED' } : r))
+        prev.map((r) => (r.id === id ? updated : r))
       );
+      notifyLocalScheduleSync();
       showToast(`Đã phê duyệt đổi ca giữa ${req.requesterName} và ${req.targetStaffName}!`);
-      loadWeekData();
-    } catch (err) {
-      console.error('Error approving swap request:', err);
-      showToast('Phê duyệt đổi ca thất bại.', 'ERROR');
+      loadWeekData(true);
+    } catch (err: unknown) {
+      const errorMsg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Phê duyệt đổi ca thất bại.';
+      showToast(errorMsg, 'ERROR');
     }
   };
 
   const handleRejectSwap = async (id: string, req: SwapRequest) => {
     try {
-      await adminStaffScheduleService.rejectSwapRequest(id);
+      const updated = await adminStaffScheduleService.rejectSwapRequest(id);
       setSwapRequests((prev) =>
-        prev.map((r) => (r.id === id ? { ...r, status: 'REJECTED' } : r))
+        prev.map((r) => (r.id === id ? updated : r))
       );
+      notifyLocalScheduleSync();
       showToast(`Đã từ chối yêu cầu đổi ca của ${req.requesterName}.`);
-    } catch (err) {
-      console.error('Error rejecting swap request:', err);
-      showToast('Từ chối đổi ca thất bại.', 'ERROR');
+      loadWeekData(true);
+    } catch (err: unknown) {
+      const errorMsg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Từ chối đổi ca thất bại.';
+      showToast(errorMsg, 'ERROR');
     }
   };
 
@@ -679,7 +773,7 @@ export const StaffSchedulePage: React.FC = () => {
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-black font-mono text-rose-500">
-              {swapRequests.filter((r) => r.status === 'PENDING').length}
+              {filteredSwapRequests.filter((r) => r.status === 'PENDING').length}
             </span>
             <span className="text-[11px] font-mono text-rose-400 underline font-medium">Xem duyệt ngay</span>
           </div>
@@ -725,8 +819,8 @@ export const StaffSchedulePage: React.FC = () => {
               )}
             >
               <ArrowRightLeft className="w-3.5 h-3.5" />
-              <span>Yêu Cầu Đổi Ca & Nghỉ Phép</span>
-              {swapRequests.filter((r) => r.status === 'PENDING').length > 0 && (
+              <span>Yêu Cầu Đổi Ca</span>
+              {filteredSwapRequests.filter((r) => r.status === 'PENDING').length > 0 && (
                 <span className="w-2 h-2 rounded-full bg-rose-500 absolute -top-0.5 -right-0.5" />
               )}
             </button>
@@ -914,13 +1008,16 @@ export const StaffSchedulePage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleOpenAssignModal(day.index, 'FULL_DAY')}
+                      disabled={!day.assignable}
                       className={cn(
-                        'w-6 h-6 rounded-md flex items-center justify-center text-xs transition-colors cursor-pointer',
-                        isDarkMode
-                          ? 'bg-[#171F33] text-[#89CEFF] hover:bg-[#89CEFF] hover:text-black'
-                          : 'bg-white border border-slate-200 text-blue-600 hover:bg-blue-600 hover:text-white'
+                        'w-6 h-6 rounded-md flex items-center justify-center text-xs transition-colors',
+                        !day.assignable
+                          ? 'opacity-30 cursor-not-allowed bg-slate-500/20 text-slate-400'
+                          : isDarkMode
+                          ? 'cursor-pointer bg-[#171F33] text-[#89CEFF] hover:bg-[#89CEFF] hover:text-black'
+                          : 'cursor-pointer bg-white border border-slate-200 text-blue-600 hover:bg-blue-600 hover:text-white'
                       )}
-                      title={`Thêm ca trực cho ${day.label}`}
+                      title={day.assignable ? `Thêm ca trực cho ${day.label}` : day.assignDisabledReason}
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
@@ -929,16 +1026,22 @@ export const StaffSchedulePage: React.FC = () => {
                   {/* Shifts List for Day */}
                   <div className="p-2.5 space-y-2.5 flex-1 min-h-[360px] flex flex-col justify-start">
                     {dayShifts.length === 0 ? (
-                      <div className="h-32 flex flex-col items-center justify-center text-center text-slate-400 text-xs font-mono border border-dashed rounded-lg border-surface-highlight/40">
+                      <div className="h-32 flex flex-col items-center justify-center text-center text-slate-400 text-xs font-mono border border-dashed rounded-lg border-surface-highlight/40 px-2">
                         <span>Chưa xếp ca</span>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenAssignModal(day.index, 'FULL_DAY')}
-                          className="mt-1 text-[11px] text-blue-500 hover:underline flex items-center gap-1 cursor-pointer"
-                        >
-                          <Plus className="w-3 h-3" />
-                          <span>Gán nhân viên</span>
-                        </button>
+                        {day.assignable ? (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenAssignModal(day.index, 'FULL_DAY')}
+                            className="mt-1 text-[11px] text-blue-500 hover:underline flex items-center gap-1 cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>Gán nhân viên</span>
+                          </button>
+                        ) : (
+                          <span className="mt-1 text-[10px] text-slate-500 leading-tight">
+                            {day.isToday ? 'Đã hết giờ phân ca (>17:30)' : 'Ngày đã qua'}
+                          </span>
+                        )}
                       </div>
                     ) : (
                       dayShifts.map((shift) => {
@@ -1047,24 +1150,26 @@ export const StaffSchedulePage: React.FC = () => {
           <div className="flex items-center justify-between pb-3 border-b border-surface-highlight/40">
             <div>
               <h2 className={cn('text-base font-bold', isDarkMode ? 'text-white' : 'text-slate-900')}>
-                Danh Sách Yêu Cầu Đổi Ca & Xin Nghỉ Phép Của Nhân Viên Showroom
+                Danh Sách Yêu Cầu Đổi Ca Của Nhân Viên Showroom
               </h2>
               <p className={cn('text-sm mt-0.5', isDarkMode ? 'text-slate-400' : 'text-slate-500')}>
-                Cán bộ quản trị xem xét lý do và phê duyệt điều chuyển ca trực, bảo đảm không gián đoạn dịch vụ lái thử và tiếp đón khách hàng.
+                Cán bộ quản trị xem xét lý do và phê duyệt đổi Ca Hành Chính (08:00 - 17:30) theo từng chi nhánh showroom, bảo đảm không gián đoạn vận hành.
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-amber-500/15 text-amber-500 border border-amber-500/30">
-              {swapRequests.filter((r) => r.status === 'PENDING').length} ĐANG CHỜ DUYỆT
+              {filteredSwapRequests.filter((r) => r.status === 'PENDING').length} ĐANG CHỜ DUYỆT
             </span>
           </div>
 
           <div className="space-y-3">
-            {swapRequests.length === 0 ? (
+            {filteredSwapRequests.length === 0 ? (
               <div className="p-8 text-center text-slate-400 text-xs font-mono">
-                Hiện tại không có yêu cầu đổi ca nào đang chờ duyệt.
+                {selectedShowroom === 'ALL'
+                  ? 'Hiện tại không có yêu cầu đổi ca nào.'
+                  : 'Chi nhánh showroom đang chọn chưa có yêu cầu đổi ca nào.'}
               </div>
             ) : (
-              swapRequests.map((req) => (
+              filteredSwapRequests.map((req) => (
                 <div
                   key={req.id}
                   className={cn(
@@ -1073,10 +1178,15 @@ export const StaffSchedulePage: React.FC = () => {
                   )}
                 >
                   <div className="space-y-2 flex-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-500/20 text-blue-400 border border-blue-500/30">
                         {req.id}
                       </span>
+                      {req.showroomName && (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
+                          {req.showroomName}
+                        </span>
+                      )}
                       <strong className={cn('text-sm', isDarkMode ? 'text-white' : 'text-slate-900')}>
                         {req.requesterName} ({req.requesterCode})
                       </strong>
@@ -1184,6 +1294,19 @@ export const StaffSchedulePage: React.FC = () => {
 
             {/* Modal Form */}
             <form onSubmit={handleSaveAssignment} className="space-y-4 text-xs">
+              {weekDays[modalTargetDay]?.isUrgentToday && weekDays[modalTargetDay]?.assignable && (
+                <div className="p-3 rounded-lg border bg-amber-500/10 border-amber-500/40 text-amber-500 text-[11px] flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span>{weekDays[modalTargetDay]?.assignDisabledReason}</span>
+                </div>
+              )}
+              {weekDays[modalTargetDay] && !weekDays[modalTargetDay].assignable && (
+                <div className="p-3 rounded-lg border bg-rose-500/10 border-rose-500/40 text-rose-500 text-[11px] flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span>{weekDays[modalTargetDay].assignDisabledReason}</span>
+                </div>
+              )}
+
               {/* Select Showroom Branch */}
               <div>
                 <label className="block text-[11px] font-mono text-slate-400 mb-1 font-semibold">
@@ -1290,7 +1413,8 @@ export const StaffSchedulePage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-md transition-colors cursor-pointer"
+                  disabled={!weekDays[modalTargetDay]?.assignable || filteredStaffForAssign.length === 0}
+                  className="px-5 py-2.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Lưu & Phân Công Ca
                 </button>

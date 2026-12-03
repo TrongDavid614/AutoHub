@@ -13,6 +13,9 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class ShiftSwapRequestDto {
     private String id;
+    private Long numericId;
+    private Long showroomId;
+    private String showroomName;
     private Long requesterId;
     private String requesterName;
     private String requesterCode;
@@ -25,8 +28,9 @@ public class ShiftSwapRequestDto {
     private Long targetScheduleId;
     private String targetDate;
     private String targetShift;
+    private String swapMode; // SWAP_TWO_WAY | TRANSFER_ONE_WAY
     private String reason;
     private String status; // PENDING, APPROVED, REJECTED
     private LocalDateTime createdAt;
+    private LocalDateTime decidedAt;
 }
-

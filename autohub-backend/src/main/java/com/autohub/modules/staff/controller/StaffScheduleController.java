@@ -7,12 +7,17 @@ import com.autohub.core.showroom.entity.LichTrucNhanVien;
 import com.autohub.core.showroom.repository.LichTrucNhanVienRepository;
 import com.autohub.core.user.entity.NguoiDung;
 import com.autohub.core.user.repository.NguoiDungRepository;
+import com.autohub.modules.admin.dto.ShiftSwapRequestDto;
 import com.autohub.modules.staff.dto.ShiftCheckOutRequestDto;
+import com.autohub.modules.staff.dto.StaffCreateSwapRequestDto;
 import com.autohub.modules.staff.dto.StaffScheduleDetailDto;
 import com.autohub.modules.staff.dto.StaffScheduleDto;
 import com.autohub.modules.staff.dto.StaffShiftCardDto;
+import com.autohub.modules.staff.dto.StaffSwapOptionsDto;
 import com.autohub.modules.staff.dto.StaffWeeklyScheduleResponseDto;
+import com.autohub.modules.staff.service.ShiftSwapService;
 import com.autohub.modules.staff.service.StaffScheduleRealtimeService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
@@ -60,6 +65,25 @@ public class StaffScheduleController {
     private final LichTrucNhanVienRepository lichTrucRepository;
     private final NguoiDungRepository nguoiDungRepository;
     private final StaffScheduleRealtimeService realtimeService;
+    private final ShiftSwapService shiftSwapService;
+
+    @GetMapping("/swap-options")
+    @Transactional(readOnly = true)
+    public ResponseEntity<ApiResponse<StaffSwapOptionsDto>> getSwapOptions(Authentication authentication) {
+        NguoiDung currentUser = resolveCurrentUser(authentication);
+        StaffSwapOptionsDto options = shiftSwapService.getSwapOptionsForStaff(currentUser);
+        return ResponseEntity.ok(ApiResponse.ok(options, "Tải dữ liệu đổi ca thuộc showroom thành công"));
+    }
+
+    @PostMapping("/swap-requests")
+    public ResponseEntity<ApiResponse<ShiftSwapRequestDto>> createSwapRequest(
+            @Valid @RequestBody StaffCreateSwapRequestDto request,
+            Authentication authentication
+    ) {
+        NguoiDung currentUser = resolveCurrentUser(authentication);
+        ShiftSwapRequestDto created = shiftSwapService.createStaffSwapRequest(currentUser, request);
+        return ResponseEntity.ok(ApiResponse.ok(created, "Đã gửi yêu cầu đổi ca tới Admin chi nhánh thành công"));
+    }
 
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter streamScheduleUpdates() {

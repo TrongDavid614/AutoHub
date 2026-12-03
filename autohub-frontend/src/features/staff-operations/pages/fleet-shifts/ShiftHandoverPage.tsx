@@ -20,6 +20,7 @@ import {
   Users,
   Timer,
   FileText,
+  ArrowRightLeft,
 } from 'lucide-react';
 import { useAdminTheme } from '@/context/AdminThemeContext';
 import { staffService } from '@/features/staff-operations/services/staff.service';
@@ -30,6 +31,7 @@ import {
 import type {
   ShiftAttendanceStatus,
   StaffProfile,
+  StaffSwapOptionsResponse,
   StaffWeeklyScheduleResponse,
 } from '@/types/staff.types';
 import { cn } from '@/lib/utils';
@@ -156,6 +158,17 @@ export const ShiftHandoverPage: React.FC = () => {
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
 
+  // Shift swap modal states (same showroom only, CA_HANH_CHINH from tomorrow onward)
+  const [swapOptions, setSwapOptions] = useState<StaffSwapOptionsResponse | null>(null);
+  const [showSwapModal, setShowSwapModal] = useState(false);
+  const [loadingSwapOptions, setLoadingSwapOptions] = useState(false);
+  const [isSubmittingSwap, setIsSubmittingSwap] = useState(false);
+  const [swapMyScheduleId, setSwapMyScheduleId] = useState<number | ''>('');
+  const [swapTargetStaffId, setSwapTargetStaffId] = useState<number | ''>('');
+  const [swapTargetScheduleId, setSwapTargetScheduleId] = useState<string>('');
+  const [swapReason, setSwapReason] = useState('');
+  const [swapModalError, setSwapModalError] = useState<string | null>(null);
+
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -177,12 +190,16 @@ export const ShiftHandoverPage: React.FC = () => {
     setError(null);
     try {
       const weekArg = targetWeekStart ?? selectedWeekStart;
-      const [profileData, scheduleData] = await Promise.all([
+      const [profileData, scheduleData, swapOptData] = await Promise.all([
         staffService.getStaffProfile(),
         staffService.getWeeklySchedules(weekArg),
+        staffService.getSwapOptions().catch(() => null),
       ]);
       setProfile(profileData);
       setWeeklyData(scheduleData);
+      if (swapOptData) {
+        setSwapOptions(swapOptData);
+      }
       if (scheduleData?.selectedWeekStart) {
         setSelectedWeekStart(scheduleData.selectedWeekStart);
       }
@@ -418,6 +435,112 @@ export const ShiftHandoverPage: React.FC = () => {
       showToast(msg, 'error');
     } finally {
       setIsChangingPassword(false);
+    }
+  };
+
+  const handleOpenSwapModal = async () => {
+    setShowSwapModal(true);
+    setSwapModalError(null);
+    setSwapReason('');
+    setLoadingSwapOptions(true);
+    try {
+      const data = await staffService.getSwapOptions();
+      setSwapOptions(data);
+      const firstMyShift = data.mySwappableShifts?.[0];
+      const firstColleague = data.colleagues?.[0];
+      setSwapMyScheduleId(firstMyShift ? firstMyShift.id : '');
+      setSwapTargetStaffId(firstColleague ? firstColleague.id : '');
+      setSwapTargetScheduleId('');
+    } catch {
+      setSwapModalError('Không thể tải dữ liệu đổi ca của showroom.');
+    } finally {
+      setLoadingSwapOptions(false);
+    }
+  };
+
+  const selectedMySwapShift = useMemo(() => {
+    if (!swapMyScheduleId) return null;
+    return swapOptions?.mySwappableShifts.find((s) => s.id === Number(swapMyScheduleId)) || null;
+  }, [swapOptions, swapMyScheduleId]);
+
+  const selectedSwapColleague = useMemo(() => {
+    if (!swapTargetStaffId) return null;
+    return swapOptions?.colleagues.find((c) => c.id === Number(swapTargetStaffId)) || null;
+  }, [swapOptions, swapTargetStaffId]);
+
+  const colleagueFreeOnSelectedDate = useMemo(() => {
+    if (!selectedMySwapShift || !selectedSwapColleague) return false;
+    return !selectedSwapColleague.occupiedDates.includes(selectedMySwapShift.ngayTruc);
+  }, [selectedMySwapShift, selectedSwapColleague]);
+
+  const evaluatedColleagueShifts = useMemo(() => {
+    if (!selectedSwapColleague) return [];
+    const myOccupied = swapOptions?.myOccupiedDates || [];
+    return selectedSwapColleague.swappableShifts.map((shift) => {
+      let conflictReason: string | null = null;
+      if (selectedMySwapShift) {
+        if (shift.ngayTruc === selectedMySwapShift.ngayTruc) {
+          conflictReason = 'Trùng ngày trực hiện tại của bạn';
+        } else if (myOccupied.includes(shift.ngayTruc)) {
+          conflictReason = 'Bạn đã có Ca Hành Chính vào ngày này';
+        } else if (!colleagueFreeOnSelectedDate) {
+          conflictReason = `${selectedSwapColleague.fullName} đã có ca ngày ${selectedMySwapShift.dateString}`;
+        }
+      }
+      return { shift, conflictReason };
+    });
+  }, [selectedSwapColleague, selectedMySwapShift, colleagueFreeOnSelectedDate, swapOptions?.myOccupiedDates]);
+
+  const pendingMySwapCount = useMemo(
+    () => (swapOptions?.mySwapRequests || []).filter((r) => r.status === 'PENDING').length,
+    [swapOptions]
+  );
+
+  const handleSubmitSwapRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSwapModalError(null);
+
+    if (!swapMyScheduleId) {
+      setSwapModalError('Bạn chưa có ca trực nào từ ngày mai trở đi để yêu cầu đổi ca.');
+      return;
+    }
+    if (!swapTargetStaffId) {
+      setSwapModalError('Vui lòng chọn nhân viên thuộc cùng showroom để đổi ca.');
+      return;
+    }
+    if (!swapTargetScheduleId && !colleagueFreeOnSelectedDate) {
+      setSwapModalError(
+        `${selectedSwapColleague?.fullName || 'Đồng nghiệp'} đã có ca trực vào ngày ${selectedMySwapShift?.dateString || ''}. Vui lòng chọn một ca khác ngày của đồng nghiệp để hoán đổi chéo hoặc chọn đồng nghiệp khác đang trống lịch.`
+      );
+      return;
+    }
+    if (!swapReason.trim()) {
+      setSwapModalError('Vui lòng nhập lý do xin đổi ca.');
+      return;
+    }
+
+    setIsSubmittingSwap(true);
+    try {
+      const res = await staffService.createSwapRequest({
+        requesterScheduleId: Number(swapMyScheduleId),
+        targetStaffId: Number(swapTargetStaffId),
+        targetScheduleId: swapTargetScheduleId ? Number(swapTargetScheduleId) : null,
+        reason: swapReason.trim(),
+      });
+      showToast(res.message || 'Đã gửi yêu cầu đổi ca tới Admin chi nhánh!');
+      notifyLocalScheduleSync();
+      setSwapReason('');
+      setSwapTargetScheduleId('');
+      const refreshed = await staffService.getSwapOptions();
+      setSwapOptions(refreshed);
+      setShowSwapModal(false);
+    } catch (err: unknown) {
+      const serverMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      const msg = serverMsg || (err instanceof Error ? err.message : 'Không thể gửi yêu cầu đổi ca.');
+      setSwapModalError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsSubmittingSwap(false);
     }
   };
 
@@ -874,7 +997,7 @@ export const ShiftHandoverPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className={cn('mt-5 pt-4 border-t', isDarkMode ? 'border-[#3E4850]/40' : 'border-slate-200')}>
+              <div className={cn('mt-5 pt-4 border-t space-y-2.5', isDarkMode ? 'border-[#3E4850]/40' : 'border-slate-200')}>
                 <button
                   type="button"
                   onClick={() => setShowPasswordModal(true)}
@@ -887,6 +1010,25 @@ export const ShiftHandoverPage: React.FC = () => {
                 >
                   <Lock className="w-3.5 h-3.5" />
                   <span>Đổi Mật Khẩu Đăng Nhập</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenSwapModal}
+                  className={cn(
+                    'w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl border transition-colors cursor-pointer relative',
+                    isDarkMode
+                      ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40 hover:bg-indigo-500/25'
+                      : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                  )}
+                >
+                  <ArrowRightLeft className="w-3.5 h-3.5" />
+                  <span>Yêu Cầu Đổi Ca</span>
+                  {pendingMySwapCount > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-amber-500 text-white">
+                      {pendingMySwapCount}
+                    </span>
+                  )}
                 </button>
               </div>
             </div>
@@ -1320,6 +1462,232 @@ export const ShiftHandoverPage: React.FC = () => {
                 {isChangingPassword ? 'Đang cập nhật...' : 'Lưu Mật Khẩu Mới'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL SHIFT SWAP REQUEST (SAME SHOWROOM ONLY) */}
+      {showSwapModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div
+            className={cn(
+              'w-full max-w-xl rounded-2xl border p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto',
+              isDarkMode ? 'bg-[#0B1326] border-[#3E4850] text-white' : 'bg-white border-slate-200 text-slate-900'
+            )}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-500/20">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-lg bg-indigo-500/15 text-indigo-500">
+                  <ArrowRightLeft className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base">Yêu Cầu Đổi Ca Trực Showroom</h3>
+                  <p className="text-[11px] text-slate-400">
+                    Chi nhánh: <strong className="text-indigo-400">{swapOptions?.showroomName || profile?.showroomName || '-'}</strong> • Ca Hành Chính (08:00 - 17:30)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSwapModal(false)}
+                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {loadingSwapOptions ? (
+              <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-slate-400">
+                <Loader2 className="w-6 h-6 animate-spin text-indigo-500" />
+                <span>Đang tải danh sách nhân viên và lịch trực cùng showroom...</span>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmitSwapRequest} className="space-y-4 text-xs">
+                {swapModalError && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs">
+                    {swapModalError}
+                  </div>
+                )}
+
+                <div
+                  className={cn(
+                    'p-3 rounded-xl border text-[11px] flex items-center justify-between',
+                    isDarkMode ? 'bg-[#131B2E] border-[#3E4850]/60 text-slate-300' : 'bg-indigo-50/70 border-indigo-200 text-indigo-800'
+                  )}
+                >
+                  <span>Phạm vi áp dụng: <strong>Nhân viên thuộc {swapOptions?.showroomName || profile?.showroomName}</strong></span>
+                  <span className="font-mono font-bold">Từ ngày mai trở đi</span>
+                </div>
+
+                {/* 1. My shift to swap */}
+                <div>
+                  <label className="block font-semibold mb-1">
+                    1. Ca Hành Chính hiện tại của bạn muốn đổi: <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    value={swapMyScheduleId}
+                    onChange={(e) => {
+                      setSwapMyScheduleId(e.target.value ? Number(e.target.value) : '');
+                      setSwapTargetScheduleId('');
+                    }}
+                    disabled={!swapOptions?.mySwappableShifts?.length}
+                    className={cn(
+                      'w-full px-3 py-2.5 rounded-xl border focus:outline-none cursor-pointer disabled:opacity-60',
+                      isDarkMode ? 'bg-[#171F33] border-[#3E4850] text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    )}
+                  >
+                    {!swapOptions?.mySwappableShifts?.length ? (
+                      <option value="">Bạn chưa có ca trực nào từ ngày mai trở đi</option>
+                    ) : (
+                      swapOptions.mySwappableShifts.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.dayLabel}, {s.dateString} — Ca Hành Chính (08:00 - 17:30)
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+
+                {/* 2. Target colleague in same showroom */}
+                <div>
+                  <label className="block font-semibold mb-1">
+                    2. Chọn đồng nghiệp cùng showroom ({swapOptions?.showroomName || profile?.showroomName}): <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    value={swapTargetStaffId}
+                    onChange={(e) => {
+                      setSwapTargetStaffId(e.target.value ? Number(e.target.value) : '');
+                      setSwapTargetScheduleId('');
+                    }}
+                    disabled={!swapOptions?.colleagues?.length}
+                    className={cn(
+                      'w-full px-3 py-2.5 rounded-xl border focus:outline-none cursor-pointer disabled:opacity-60',
+                      isDarkMode ? 'bg-[#171F33] border-[#3E4850] text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    )}
+                  >
+                    {!swapOptions?.colleagues?.length ? (
+                      <option value="">Showroom này hiện chưa có nhân viên khác</option>
+                    ) : (
+                      swapOptions.colleagues.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.fullName} ({c.staffCode}) — {c.swappableShifts.length} ca sắp tới
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+
+                {/* 3. Target colleague's shift OR one-way handover */}
+                <div>
+                  <label className="block font-semibold mb-1">
+                    3. Chọn ca của đồng nghiệp muốn hoán đổi (hoặc nhờ trực thay):
+                  </label>
+                  <select
+                    value={swapTargetScheduleId}
+                    onChange={(e) => setSwapTargetScheduleId(e.target.value)}
+                    disabled={!selectedSwapColleague}
+                    className={cn(
+                      'w-full px-3 py-2.5 rounded-xl border focus:outline-none cursor-pointer disabled:opacity-60',
+                      isDarkMode ? 'bg-[#171F33] border-[#3E4850] text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    )}
+                  >
+                    <option value="" disabled={!colleagueFreeOnSelectedDate}>
+                      {colleagueFreeOnSelectedDate
+                        ? `Nhờ trực thay trực tiếp ngày ${selectedMySwapShift?.dateString || ''} (Không đổi bù ca khác)`
+                        : `Đồng nghiệp đã có ca ngày ${selectedMySwapShift?.dateString || ''} (Vui lòng chọn ca bên dưới để đổi chéo)`}
+                    </option>
+                    {evaluatedColleagueShifts.map(({ shift, conflictReason }) => (
+                      <option key={shift.id} value={String(shift.id)} disabled={!!conflictReason}>
+                        Đổi sang {shift.dayLabel}, {shift.dateString} — Ca Hành Chính (08:00 - 17:30)
+                        {conflictReason ? ` [Không hợp lệ: ${conflictReason}]` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* 4. Reason */}
+                <div>
+                  <label className="block font-semibold mb-1">
+                    4. Ghi chú lý do xin đổi ca: <span className="text-rose-500">*</span>
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={swapReason}
+                    onChange={(e) => setSwapReason(e.target.value)}
+                    placeholder="VD: Gia đình có việc đột xuất cần về quê, đã trao đổi với đồng nghiệp hỗ trợ trực thay..."
+                    className={cn(
+                      'w-full px-3 py-2 rounded-xl border resize-none focus:outline-none',
+                      isDarkMode
+                        ? 'bg-[#171F33] border-[#3E4850] text-white placeholder:text-slate-500'
+                        : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400'
+                    )}
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-500/20">
+                  <button
+                    type="button"
+                    onClick={() => setShowSwapModal(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-500/30 text-xs font-semibold cursor-pointer"
+                  >
+                    Hủy bỏ
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmittingSwap || !swapOptions?.mySwappableShifts?.length || !swapOptions?.colleagues?.length}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {isSubmittingSwap ? 'Đang gửi...' : 'Gửi Yêu Cầu Đổi Ca'}
+                  </button>
+                </div>
+
+                {/* My recent swap requests inside same showroom */}
+                {swapOptions && swapOptions.mySwapRequests.length > 0 && (
+                  <div className="pt-3 border-t border-slate-500/20 space-y-2">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Yêu cầu đổi ca gần đây tại showroom ({swapOptions.mySwapRequests.length})
+                    </div>
+                    <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                      {swapOptions.mySwapRequests.map((req) => (
+                        <div
+                          key={req.id}
+                          className={cn(
+                            'p-2.5 rounded-xl border text-[11px] space-y-1',
+                            isDarkMode ? 'bg-[#131B2E] border-[#3E4850]/50' : 'bg-slate-50 border-slate-200'
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-bold text-indigo-400">
+                              {req.id} • {req.requesterName} → {req.targetStaffName}
+                            </span>
+                            <span
+                              className={cn(
+                                'px-2 py-0.5 rounded font-mono font-bold text-[10px]',
+                                req.status === 'APPROVED'
+                                  ? 'bg-emerald-500/15 text-emerald-500'
+                                  : req.status === 'REJECTED'
+                                  ? 'bg-rose-500/15 text-rose-500'
+                                  : 'bg-amber-500/15 text-amber-500'
+                              )}
+                            >
+                              {req.status === 'APPROVED'
+                                ? 'ĐÃ DUYỆT'
+                                : req.status === 'REJECTED'
+                                ? 'TỪ CHỐI'
+                                : 'CHỜ DUYỆT'}
+                            </span>
+                          </div>
+                          <div className="text-slate-400">
+                            {req.currentDate} ({req.currentShift}) ↔ {req.targetDate} ({req.targetShift})
+                          </div>
+                          <div className="text-slate-400 italic">Lý do: {req.reason}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </form>
+            )}
           </div>
         </div>
       )}
