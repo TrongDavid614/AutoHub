@@ -9,6 +9,7 @@ import com.autohub.core.car.entity.MauSac;
 import com.autohub.core.car.entity.PhienBanXe;
 import com.autohub.core.car.repository.HinhAnhXeRepository;
 import com.autohub.core.car.repository.PhienBanXeRepository;
+import com.autohub.core.car.service.CarInventoryProvisioningService;
 import com.autohub.core.deposit.entity.PhieuDatCoc;
 import com.autohub.core.deposit.repository.PhieuDatCocRepository;
 import com.autohub.core.deposit.repository.YeuCauHoanCocRepository;
@@ -82,6 +83,8 @@ class CustomerValidationAndSecurityUnitTest {
     private TonKhoXeRepository tonKhoXeRepository;
     @Mock
     private YeuCauHoanCocRepository yeuCauHoanCocRepository;
+    @Mock
+    private CarInventoryProvisioningService carInventoryProvisioningService;
 
     @Mock
     private NguoiDungRepository nguoiDungRepository;
@@ -459,6 +462,71 @@ class CustomerValidationAndSecurityUnitTest {
         assertNotNull(res.getBody());
         assertTrue(res.getBody().isSuccess());
         assertEquals("079204001234", res.getBody().getData().get("identityCardNumber"));
+    }
+
+    @Test
+    @DisplayName("Đặt cọc theo phienBanId luôn giữ đúng mẫu xe (không fallback sang xe đầu tiên trong kho)")
+    void depositByVariantResolvesExactCarInsteadOfGenericFallback() {
+        NguoiDung customer = sampleCustomer();
+        DongXe hondaCrv = DongXe.builder().tenDongXe("Honda CR-V").build();
+        hondaCrv.setId(12L);
+        PhienBanXe hybridVariant = PhienBanXe.builder()
+                .dongXe(hondaCrv)
+                .tenPhienBan("e:HEV RS Hybrid")
+                .giaNiemYet(BigDecimal.valueOf(1259000000L))
+                .mucTienCoc(BigDecimal.valueOf(10000000L))
+                .build();
+        hybridVariant.setId(17L);
+
+        Showroom sr = sampleShowroom();
+        MauSac color = MauSac.builder().tenMau("Xanh Riviera").maHex("#0284C7").build();
+        color.setId(1L);
+        TonKhoXe provisionedStock = TonKhoXe.builder()
+                .phienBanXe(hybridVariant)
+                .showroom(sr)
+                .mauSac(color)
+                .soLuongKhaDung(3)
+                .soLuongDangGiuCho(0)
+                .build();
+        provisionedStock.setId(99L);
+
+        when(currentUserResolver.requireAuthenticatedUser()).thenReturn(customer);
+        when(phienBanXeRepository.findById(17L)).thenReturn(Optional.of(hybridVariant));
+        when(carInventoryProvisioningService.resolveOrProvisionStock(hybridVariant, "Quận 7", "Xanh Riviera"))
+                .thenReturn(provisionedStock);
+        when(depositRepository.save(any(PhieuDatCoc.class))).thenAnswer(inv -> {
+            PhieuDatCoc pdc = inv.getArgument(0);
+            pdc.setId(154783L);
+            return pdc;
+        });
+
+        CreateDepositRequestDto req = new CreateDepositRequestDto();
+        req.setPhienBanId(17L);
+        req.setShowroom("Quận 7");
+        req.setMauSac("Xanh Riviera");
+        req.setSoCCCD("052205011255");
+        req.setSoTienCoc(BigDecimal.valueOf(10000000L));
+
+        ResponseEntity<ApiResponse<Map<String, Object>>> res = depositController.createDeposit(req);
+        assertEquals(HttpStatus.OK, res.getStatusCode());
+        assertNotNull(res.getBody());
+        assertEquals("Honda CR-V", res.getBody().getData().get("carModelName"));
+        assertEquals("e:HEV RS Hybrid", res.getBody().getData().get("carVariant"));
+        assertEquals("Xanh Riviera", res.getBody().getData().get("exteriorColor"));
+    }
+
+    @Test
+    @DisplayName("Từ chối tạo phiếu cọc nếu không truyền phienBanId và tonKhoId")
+    void rejectDepositWhenMissingCarIdentifier() {
+        when(currentUserResolver.requireAuthenticatedUser()).thenReturn(sampleCustomer());
+
+        CreateDepositRequestDto req = new CreateDepositRequestDto();
+        req.setSoCCCD("052205011255");
+
+        ResponseEntity<ApiResponse<Map<String, Object>>> res = depositController.createDeposit(req);
+        assertEquals(HttpStatus.BAD_REQUEST, res.getStatusCode());
+        assertNotNull(res.getBody());
+        assertFalse(res.getBody().isSuccess());
     }
 
     @Test

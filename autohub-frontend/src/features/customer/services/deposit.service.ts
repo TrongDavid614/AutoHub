@@ -11,6 +11,8 @@ export interface CreateDepositPayload {
   hoTen?: string;
   soDienThoai?: string;
   showroom?: string;
+  mauSac?: string;
+  colorHex?: string;
   soTienCoc?: number;
 }
 

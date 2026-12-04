@@ -11,6 +11,7 @@ import com.autohub.core.car.repository.DongXeRepository;
 import com.autohub.core.car.repository.HangXeRepository;
 import com.autohub.core.car.repository.HinhAnhXeRepository;
 import com.autohub.core.car.repository.PhienBanXeRepository;
+import com.autohub.core.car.service.CarInventoryProvisioningService;
 import com.autohub.core.enums.TrangThaiXeDemo;
 import com.autohub.core.pricing.repository.BieuPhiLanBanhRepository;
 import com.autohub.core.showroom.entity.Showroom;
@@ -49,6 +50,7 @@ public class AdminCarMasterController {
     private final TonKhoXeRepository tonKhoXeRepository;
     private final BieuPhiLanBanhRepository bieuPhiLanBanhRepository;
     private final PhuKienRepository phuKienRepository;
+    private final CarInventoryProvisioningService carInventoryProvisioningService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponseDto<AdminCarMasterItemDto>>> getCarMasterList(
@@ -168,6 +170,9 @@ public class AdminCarMasterController {
                 .build();
 
         variant = phienBanXeRepository.save(variant);
+
+        // 4.5. Khởi tạo sẵn tồn kho (TonKhoXe) và số khung VIN sẵn sàng (XeDinhDanh) cho phiên bản mới
+        carInventoryProvisioningService.provisionInitialStockAndVinsForVariant(variant, false);
 
         // 5. Add Image if provided
         String imageUrl = req.getImageUrl();
