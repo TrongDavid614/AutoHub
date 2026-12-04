@@ -7,6 +7,7 @@ import com.autohub.core.car.entity.HinhAnhXe;
 import com.autohub.core.car.entity.PhienBanXe;
 import com.autohub.core.car.repository.HinhAnhXeRepository;
 import com.autohub.core.car.repository.PhienBanXeRepository;
+import com.autohub.core.car.service.CarInventoryProvisioningService;
 import com.autohub.core.deposit.entity.PhieuDatCoc;
 import com.autohub.core.deposit.entity.YeuCauHoanCoc;
 import com.autohub.core.deposit.repository.PhieuDatCocRepository;
@@ -43,6 +44,7 @@ public class CustomerDepositController {
     private final HinhAnhXeRepository hinhAnhXeRepository;
     private final PhienBanXeRepository phienBanXeRepository;
     private final YeuCauHoanCocRepository yeuCauHoanCocRepository;
+    private final CarInventoryProvisioningService carInventoryProvisioningService;
 
     @Value("${sepay.account-number:962470372816614}")
     private String sepayAccountNumber;
@@ -63,6 +65,8 @@ public class CustomerDepositController {
         private String hoTen;
         private String soDienThoai;
         private String showroom;
+        private String mauSac;
+        private String colorHex;
         private BigDecimal soTienCoc;
     }
 
@@ -99,38 +103,6 @@ public class CustomerDepositController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> createDeposit(@RequestBody CreateDepositRequestDto req) {
         NguoiDung customer = currentUserResolver.requireAuthenticatedUser();
 
-        TonKhoXe tonKho = null;
-        if (req.getTonKhoId() != null) {
-            tonKho = tonKhoXeRepository.findById(req.getTonKhoId()).orElse(null);
-        }
-
-        if (tonKho == null && req.getPhienBanId() != null) {
-            final Long targetVariantId = req.getPhienBanId();
-            // Ưu tiên tìm xe thuộc phiên bản tại showroom được chỉ định
-            if (req.getShowroom() != null && !req.getShowroom().isBlank()) {
-                final String showroomName = req.getShowroom().toLowerCase();
-                tonKho = tonKhoXeRepository.findAll().stream()
-                        .filter(tk -> tk.getPhienBanXe() != null
-                                && targetVariantId.equals(tk.getPhienBanXe().getId())
-                                && tk.getShowroom() != null
-                                && showroomName.contains(tk.getShowroom().getTenShowroom().toLowerCase()))
-                        .findFirst()
-                        .orElse(null);
-            }
-
-            // Nếu không khớp showroom, tìm bất kỳ xe nào trong kho thuộc phiên bản đó
-            if (tonKho == null) {
-                tonKho = tonKhoXeRepository.findAll().stream()
-                        .filter(tk -> tk.getPhienBanXe() != null && targetVariantId.equals(tk.getPhienBanXe().getId()))
-                        .findFirst()
-                        .orElse(null);
-            }
-        }
-
-        if (tonKho == null) {
-            tonKho = tonKhoXeRepository.findAll().stream().findFirst().orElse(null);
-        }
-
         String cccd = req.getSoCCCD() != null ? req.getSoCCCD().trim() : "";
         if (cccd.isEmpty()) {
             return ResponseEntity.badRequest().body(ApiResponse.error(
@@ -140,6 +112,39 @@ public class CustomerDepositController {
         if (!cccd.matches("^[0-9]{12}$")) {
             return ResponseEntity.badRequest().body(ApiResponse.error(
                     "Số Căn cước công dân (CCCD) không hợp lệ: bắt buộc phải gồm đúng 12 chữ số."
+            ));
+        }
+
+        TonKhoXe tonKho = null;
+        if (req.getTonKhoId() != null) {
+            tonKho = tonKhoXeRepository.findById(req.getTonKhoId()).orElse(null);
+            if (tonKho == null) {
+                return ResponseEntity.badRequest().body(ApiResponse.error(
+                        "Không tìm thấy suất tồn kho xe ID: " + req.getTonKhoId()
+                ));
+            }
+        } else if (req.getPhienBanId() != null) {
+            PhienBanXe variant = phienBanXeRepository.findById(req.getPhienBanId())
+                    .filter(v -> !v.isDeleted())
+                    .orElse(null);
+            if (variant == null) {
+                return ResponseEntity.badRequest().body(ApiResponse.error(
+                        "Không tìm thấy phiên bản xe cần đặt cọc (ID: " + req.getPhienBanId() + ")."
+                ));
+            }
+            tonKho = carInventoryProvisioningService.resolveOrProvisionStock(
+                    variant,
+                    req.getShowroom(),
+                    req.getMauSac()
+            );
+            if (tonKho == null) {
+                return ResponseEntity.badRequest().body(ApiResponse.error(
+                        "Hiện chưa có showroom hoặc cấu hình kho khả dụng cho phiên bản xe này."
+                ));
+            }
+        } else {
+            return ResponseEntity.badRequest().body(ApiResponse.error(
+                    "Vui lòng chọn phiên bản xe hoặc suất kho cụ thể để khởi tạo phiếu đặt cọc."
             ));
         }
 

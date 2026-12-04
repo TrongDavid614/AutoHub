@@ -186,6 +186,7 @@ export const CarDepositModal: React.FC<CarDepositModalProps> = ({
         hoTen: fullName.trim(),
         soDienThoai: phoneNumber.trim(),
         showroom: showroom,
+        mauSac: colorName || undefined,
         soTienCoc: depositAmount,
       });
 

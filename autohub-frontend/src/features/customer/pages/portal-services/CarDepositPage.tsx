@@ -250,6 +250,8 @@ export const CarDepositPage: React.FC = () => {
         hoTen: fullName.trim(),
         soDienThoai: phoneNumber.trim(),
         showroom,
+        mauSac: selectedColor || queryColor || undefined,
+        colorHex: selectedColorHex || queryColorHex || undefined,
         soTienCoc: depositAmount,
       });
 
